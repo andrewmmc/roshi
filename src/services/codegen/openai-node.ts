@@ -7,6 +7,7 @@ import {
 } from './shared';
 import {
   isOpenAIReasoningModel,
+  isOpenRouterProvider,
   supportsOpenAINonReasoningSampling,
 } from '@/models/model-families';
 
@@ -93,6 +94,7 @@ export const openaiNodeGenerator: CodeGenerator = {
 
     const clientArgs = buildClientArgs(provider, customHeaders);
     const isResponses = shouldGenerateOpenAIResponses(provider, model);
+    const isOpenRouter = isOpenRouterProvider(provider);
 
     const args: string[] = [];
     args.push(`  model: "${model}",`);
@@ -121,7 +123,7 @@ export const openaiNodeGenerator: CodeGenerator = {
       if (verbosity) {
         args.push(`  text: { verbosity: "${verbosity}" },`);
       }
-    } else if (isOpenAIReasoningModel(model)) {
+    } else if (!isOpenRouter && isOpenAIReasoningModel(model)) {
       if (effort !== undefined) args.push(`  reasoning_effort: "${effort}",`);
       if (supportsOpenAINonReasoningSampling(model, effort)) {
         if (temperature !== undefined)
@@ -136,6 +138,9 @@ export const openaiNodeGenerator: CodeGenerator = {
       args.push(buildChatMessageLines(messages, systemPrompt).join('\n'));
       args.push(`  ],`);
     } else {
+      if (isOpenRouter && effort !== undefined) {
+        args.push(`  reasoning: { effort: "${effort}" },`);
+      }
       if (temperature !== undefined) {
         args.push(`  temperature: ${temperature},`);
       }
@@ -154,9 +159,6 @@ export const openaiNodeGenerator: CodeGenerator = {
       args.push(`  messages: [`);
       args.push(buildChatMessageLines(messages, systemPrompt).join('\n'));
       args.push(`  ],`);
-    }
-    if (!isResponses && verbosity) {
-      args.push(`  verbosity: "${verbosity}",`);
     }
     if (stream) {
       args.push(`  stream: true,`);

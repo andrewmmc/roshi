@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractErrorMessage,
   mapAnthropicUsage,
+  mapGeminiUsage,
   mergeUsage,
   parseTopLevelStreamError,
   buildJsonRequestHeaders,
@@ -47,6 +48,40 @@ describe('mapAnthropicUsage', () => {
       promptTokens: 100,
       completionTokens: 0,
       totalTokens: 100,
+    });
+  });
+});
+
+describe('mapGeminiUsage', () => {
+  it('returns null when usage is missing', () => {
+    expect(mapGeminiUsage(undefined)).toBeNull();
+  });
+
+  it('includes thoughtsTokenCount in completionTokens', () => {
+    expect(
+      mapGeminiUsage({
+        promptTokenCount: 12,
+        candidatesTokenCount: 8,
+        thoughtsTokenCount: 40,
+        totalTokenCount: 60,
+      }),
+    ).toEqual({
+      promptTokens: 12,
+      completionTokens: 48,
+      totalTokens: 60,
+    });
+  });
+
+  it('derives totalTokens when totalTokenCount is omitted', () => {
+    expect(
+      mapGeminiUsage({
+        promptTokenCount: 10,
+        thoughtsTokenCount: 25,
+      }),
+    ).toEqual({
+      promptTokens: 10,
+      completionTokens: 25,
+      totalTokens: 35,
     });
   });
 });

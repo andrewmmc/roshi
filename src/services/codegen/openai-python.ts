@@ -7,6 +7,7 @@ import {
 } from './shared';
 import {
   isOpenAIReasoningModel,
+  isOpenRouterProvider,
   supportsOpenAINonReasoningSampling,
 } from '@/models/model-families';
 
@@ -85,6 +86,7 @@ export const openaiPythonGenerator: CodeGenerator = {
 
     const clientArgs = buildClientArgs(provider, customHeaders);
     const isResponses = shouldGenerateOpenAIResponses(provider, model);
+    const isOpenRouter = isOpenRouterProvider(provider);
 
     const kwargs: string[] = [];
     kwargs.push(`    model="${model}",`);
@@ -113,7 +115,7 @@ export const openaiPythonGenerator: CodeGenerator = {
       if (verbosity) {
         kwargs.push(`    text={"verbosity": "${verbosity}"},`);
       }
-    } else if (isOpenAIReasoningModel(model)) {
+    } else if (!isOpenRouter && isOpenAIReasoningModel(model)) {
       if (effort !== undefined)
         kwargs.push(`    reasoning_effort="${effort}",`);
       if (supportsOpenAINonReasoningSampling(model, effort)) {
@@ -129,6 +131,9 @@ export const openaiPythonGenerator: CodeGenerator = {
       kwargs.push(buildChatMessageLines(request).join('\n'));
       kwargs.push(`    ],`);
     } else {
+      if (isOpenRouter && effort !== undefined) {
+        kwargs.push(`    extra_body={"reasoning": {"effort": "${effort}"}},`);
+      }
       if (temperature !== undefined) {
         kwargs.push(`    temperature=${temperature},`);
       }
@@ -147,9 +152,6 @@ export const openaiPythonGenerator: CodeGenerator = {
       kwargs.push(`    messages=[`);
       kwargs.push(buildChatMessageLines(request).join('\n'));
       kwargs.push(`    ],`);
-    }
-    if (!isResponses && verbosity) {
-      kwargs.push(`    verbosity="${verbosity}",`);
     }
     if (stream) {
       kwargs.push(`    stream=True,`);

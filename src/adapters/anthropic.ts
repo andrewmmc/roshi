@@ -6,9 +6,11 @@ import type {
   NormalizedResponse,
   NormalizedStreamChunk,
 } from '@/types/normalized';
+import { translateNow } from '@/i18n';
 import { isImageMimeType } from '@/utils/mime';
 import {
   anthropicRejectsSamplingParams,
+  getAnthropicDefaultMaxTokens,
   usesAnthropicAdaptiveThinking,
 } from '@/models/model-families';
 import {
@@ -20,7 +22,19 @@ import {
 } from './shared';
 
 const ANTHROPIC_VERSION = '2023-06-01';
-const DEFAULT_MAX_TOKENS = 4096;
+
+function hasAnthropicTextContent(raw: Record<string, unknown>): boolean {
+  const content = raw.content;
+  if (!Array.isArray(content)) return false;
+  return content.some(
+    (block) =>
+      typeof block === 'object' &&
+      block !== null &&
+      (block as { type?: unknown }).type === 'text' &&
+      typeof (block as { text?: unknown }).text === 'string' &&
+      (block as { text: string }).text.length > 0,
+  );
+}
 
 /**
  * Claude Opus 4.7+ breaking changes:
@@ -70,7 +84,8 @@ export const anthropicAdapter: ProviderAdapter = {
   buildRequestBody(request: NormalizedRequest): Record<string, unknown> {
     const body: Record<string, unknown> = {
       model: request.model,
-      max_tokens: request.maxTokens ?? DEFAULT_MAX_TOKENS,
+      max_tokens:
+        request.maxTokens ?? getAnthropicDefaultMaxTokens(request.model),
       messages: request.messages.map((m) => {
         if (m.attachments && m.attachments.length > 0) {
           const content: Record<string, unknown>[] = [];
@@ -141,6 +156,21 @@ export const anthropicAdapter: ProviderAdapter = {
 
   buildRequestUrl(provider: ProviderConfig): string {
     return joinBaseUrlAndEndpoint(provider.baseUrl, provider.endpoints.chat);
+  },
+
+  parseResponseError(raw: Record<string, unknown>): string | null {
+    const stopReason = raw.stop_reason;
+    if (stopReason === 'refusal') {
+      return translateNow('response.generationStopped', {
+        reason: stopReason,
+      });
+    }
+    if (stopReason === 'max_tokens' && !hasAnthropicTextContent(raw)) {
+      return translateNow('response.generationStopped', {
+        reason: stopReason,
+      });
+    }
+    return null;
   },
 
   parseResponse(raw: Record<string, unknown>): NormalizedResponse {

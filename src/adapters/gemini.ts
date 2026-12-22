@@ -163,6 +163,7 @@ export const geminiAdapter: ProviderAdapter = {
       usageMetadata?: {
         promptTokenCount?: number;
         candidatesTokenCount?: number;
+        thoughtsTokenCount?: number;
         totalTokenCount?: number;
       };
       responseId?: string;
@@ -196,6 +197,7 @@ export const geminiAdapter: ProviderAdapter = {
         usageMetadata?: {
           promptTokenCount?: number;
           candidatesTokenCount?: number;
+          thoughtsTokenCount?: number;
           totalTokenCount?: number;
         };
         responseId?: string;

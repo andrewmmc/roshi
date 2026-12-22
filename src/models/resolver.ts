@@ -1,6 +1,9 @@
 import { resolveProviderProtocol, type ProviderConfig } from '@/types/provider';
 import { defaultCapabilitiesForProviderType } from './capabilities';
-import { usesOpenAIResponsesApi } from './model-families';
+import {
+  normalizeModelIdForCapabilities,
+  usesOpenAIResponsesApi,
+} from './model-families';
 import type { ModelCapabilities } from './capabilities';
 import {
   MODEL_CAPABILITY_OVERRIDES,
@@ -27,10 +30,25 @@ function applyModelMetadata(
   capabilities: ModelCapabilities,
   model: ProviderConfig['models'][0] | undefined,
 ): ModelCapabilities {
-  const merged = {
-    ...mergeCapabilities(capabilities, model?.capabilities),
-    streaming: capabilities.streaming,
-  };
+  const overrides = model?.capabilities;
+  const merged: ModelCapabilities = overrides
+    ? {
+        ...capabilities,
+        ...(overrides.inputModalities
+          ? { inputModalities: overrides.inputModalities }
+          : {}),
+        ...(overrides.outputModalities
+          ? { outputModalities: overrides.outputModalities }
+          : {}),
+        ...(overrides.tokenLimits
+          ? { tokenLimits: overrides.tokenLimits }
+          : {}),
+        ...(overrides.canonicalModelId
+          ? { canonicalModelId: overrides.canonicalModelId }
+          : {}),
+        streaming: capabilities.streaming,
+      }
+    : capabilities;
   return model?.supportsStreaming === false
     ? { ...merged, streaming: false }
     : merged;
@@ -67,14 +85,23 @@ function withoutResponsesOnlyParams(
   modelId: string,
 ): ModelCapabilities {
   if (
-    !capabilities.params.reasoningMode ||
+    (!capabilities.params.reasoningMode && !capabilities.params.verbosity) ||
     usesOpenAIResponsesApi(provider, modelId)
   ) {
     return capabilities;
   }
   const params = { ...capabilities.params };
   delete params.reasoningMode;
+  delete params.verbosity;
   return { ...capabilities, params };
+}
+
+function findRegisteredCapabilities(id: string): ModelCapabilities | undefined {
+  const exact = MODEL_CAPABILITY_OVERRIDES[id];
+  if (exact) return exact;
+
+  return MODEL_CAPABILITY_PATTERNS.find(({ pattern }) => pattern.test(id))
+    ?.capabilities;
 }
 
 export function resolveModelCapabilities(
@@ -93,13 +120,16 @@ function resolveRegisteredCapabilities(
   modelId: string,
 ): ModelCapabilities {
   const model = provider.models.find((m) => m.id === modelId);
-  const exact = MODEL_CAPABILITY_OVERRIDES[modelId];
-  if (exact) return applyModelMetadata(exact, model);
+  const normalizedId = normalizeModelIdForCapabilities(modelId);
+  const matched =
+    findRegisteredCapabilities(normalizedId) ??
+    (model?.capabilities?.canonicalModelId
+      ? findRegisteredCapabilities(
+          normalizeModelIdForCapabilities(model.capabilities.canonicalModelId),
+        )
+      : undefined);
 
-  const match = MODEL_CAPABILITY_PATTERNS.find(({ pattern }) =>
-    pattern.test(modelId),
-  );
-  if (match) return applyModelMetadata(match.capabilities, model);
+  if (matched) return applyModelMetadata(matched, model);
 
   if (model) {
     return {

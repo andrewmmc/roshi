@@ -2,6 +2,7 @@ import type { CodeGenerator, CodeGenParams } from './types';
 import {
   buildAnthropicThinkingPythonKwargs,
   escapePythonString,
+  getAnthropicDefaultMaxTokens,
   getSendableMessages,
   anthropicRejectsSamplingParams,
 } from './shared';
@@ -33,7 +34,9 @@ export const anthropicPythonGenerator: CodeGenerator = {
     const kwargs: string[] = [];
     kwargs.push(`    model="${model}",`);
     // Anthropic requires max_tokens; fall back when the user left it optional.
-    kwargs.push(`    max_tokens=${maxTokens ?? 4096},`);
+    kwargs.push(
+      `    max_tokens=${maxTokens ?? getAnthropicDefaultMaxTokens(model)},`,
+    );
     kwargs.push(`    messages=[`);
     kwargs.push(messageLines.join('\n'));
     kwargs.push(`    ],`);

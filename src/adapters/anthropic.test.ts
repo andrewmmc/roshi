@@ -24,10 +24,21 @@ describe('anthropicAdapter', () => {
       expect(body.messages).toEqual([{ role: 'user', content: 'Hello' }]);
     });
 
-    it('defaults max_tokens to 4096 when not provided', () => {
-      const request = makeRequest({ maxTokens: undefined });
+    it('defaults max_tokens to 4096 for non-adaptive models when not provided', () => {
+      const request = makeRequest({
+        model: 'claude-sonnet-4-20250514',
+        maxTokens: undefined,
+      });
       const body = anthropicAdapter.buildRequestBody(request, provider);
       expect(body.max_tokens).toBe(4096);
+    });
+
+    it('defaults max_tokens to 16384 for adaptive thinking models when not provided', () => {
+      const body = anthropicAdapter.buildRequestBody(
+        makeRequest({ model: 'claude-haiku-5-5', maxTokens: undefined }),
+        provider,
+      );
+      expect(body.max_tokens).toBe(16384);
     });
 
     it('sets system prompt as top-level field', () => {
@@ -510,6 +521,52 @@ describe('anthropicAdapter', () => {
       expect(anthropicAdapter.buildRequestUrl(provider)).toBe(
         'https://api.anthropic.com/v1/messages',
       );
+    });
+  });
+
+  describe('parseResponseError', () => {
+    it('surfaces refusal stop reasons', () => {
+      expect(
+        anthropicAdapter.parseResponseError?.({
+          stop_reason: 'refusal',
+          content: [{ type: 'text', text: 'Cannot comply.' }],
+        }),
+      ).toBe('Generation stopped: refusal');
+    });
+
+    it('surfaces empty-text max_tokens responses', () => {
+      expect(
+        anthropicAdapter.parseResponseError?.({
+          stop_reason: 'max_tokens',
+          content: [{ type: 'thinking', thinking: 'Reasoning...' }],
+        }),
+      ).toBe('Generation stopped: max_tokens');
+      expect(
+        anthropicAdapter.parseResponseError?.({
+          stop_reason: 'max_tokens',
+          content: [{ type: 'text', text: '' }],
+        }),
+      ).toBe('Generation stopped: max_tokens');
+      expect(
+        anthropicAdapter.parseResponseError?.({
+          stop_reason: 'max_tokens',
+        }),
+      ).toBe('Generation stopped: max_tokens');
+    });
+
+    it('allows max_tokens responses that contain text and normal stop reasons', () => {
+      expect(
+        anthropicAdapter.parseResponseError?.({
+          stop_reason: 'max_tokens',
+          content: [{ type: 'text', text: 'Partial answer' }],
+        }),
+      ).toBeNull();
+      expect(
+        anthropicAdapter.parseResponseError?.({
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: 'Done' }],
+        }),
+      ).toBeNull();
     });
   });
 

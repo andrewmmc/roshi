@@ -9,6 +9,7 @@ import type {
 import { isImageMimeType } from '@/utils/mime';
 import {
   isOpenAIReasoningModel,
+  isOpenRouterProvider,
   supportsOpenAINonReasoningSampling,
 } from '@/models/model-families';
 import {
@@ -33,7 +34,10 @@ function buildAttachmentBlock(att: MessageAttachment): Record<string, unknown> {
 }
 
 export const openaiAdapter: ProviderAdapter = {
-  buildRequestBody(request: NormalizedRequest): Record<string, unknown> {
+  buildRequestBody(
+    request: NormalizedRequest,
+    provider: ProviderConfig,
+  ): Record<string, unknown> {
     const messages = request.systemPrompt
       ? [
           { role: 'system' as const, content: request.systemPrompt },
@@ -59,7 +63,8 @@ export const openaiAdapter: ProviderAdapter = {
       stream: request.stream,
     };
 
-    if (isOpenAIReasoningModel(request.model)) {
+    const isOpenRouter = isOpenRouterProvider(provider);
+    if (!isOpenRouter && isOpenAIReasoningModel(request.model)) {
       if (request.effort !== undefined) body.reasoning_effort = request.effort;
       if (supportsOpenAINonReasoningSampling(request.model, request.effort)) {
         if (request.temperature !== undefined)
@@ -70,6 +75,9 @@ export const openaiAdapter: ProviderAdapter = {
         body.max_completion_tokens = request.maxTokens;
       }
     } else {
+      if (isOpenRouter && request.effort !== undefined) {
+        body.reasoning = { effort: request.effort };
+      }
       if (request.temperature !== undefined)
         body.temperature = request.temperature;
       if (request.maxTokens !== undefined) body.max_tokens = request.maxTokens;
@@ -79,7 +87,6 @@ export const openaiAdapter: ProviderAdapter = {
       if (request.presencePenalty !== undefined)
         body.presence_penalty = request.presencePenalty;
     }
-    if (request.verbosity !== undefined) body.verbosity = request.verbosity;
 
     if (request.stream) {
       body.stream_options = { include_usage: true };
