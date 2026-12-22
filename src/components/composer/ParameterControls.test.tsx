@@ -54,6 +54,8 @@ describe('ParameterControls', () => {
       providers: [
         makeProvider({
           id: 'o1',
+          protocol: 'openai-chat-completions',
+          baseUrl: 'https://api.openai.com/v1',
           models: [makeModel({ id: 'gpt-5.5' })],
         }),
       ],
@@ -66,7 +68,7 @@ describe('ParameterControls', () => {
     expect(screen.getByLabelText('Include Temperature')).toBeDisabled();
     expect(screen.getByLabelText('Include Temperature')).toHaveAttribute(
       'title',
-      'Use reasoning effort and verbosity controls for GPT-5 models.',
+      'Set Effort to None to use sampling parameters on this model.',
     );
     expect(screen.getByLabelText('Include Top P')).toBeDisabled();
     expect(screen.getByLabelText('Include Frequency Penalty')).toBeDisabled();
@@ -127,7 +129,12 @@ describe('ParameterControls', () => {
     expect(screen.getByLabelText('Include Temperature')).toBeEnabled();
   });
 
-  it.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1'])(
+  it.each([
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
+    'claude-fable-5-1',
+  ])(
     'shows default adaptive thinking instead of a misleading off toggle for %s',
     (model) => {
       useProviderStore.setState({
@@ -160,6 +167,8 @@ describe('ParameterControls', () => {
         makeProvider({
           id: 'o1',
           name: 'OpenAI',
+          protocol: 'openai-chat-completions',
+          baseUrl: 'https://api.openai.com/v1',
           models: [makeModel({ id: 'gpt-6.1-sol' })],
         }),
       ],
@@ -172,6 +181,10 @@ describe('ParameterControls', () => {
     expect(screen.getByLabelText('Effort')).not.toHaveTextContent('None');
     expect(screen.getByLabelText('Effort')).not.toHaveTextContent('Minimal');
     expect(screen.getByLabelText('Reasoning Mode')).toBeEnabled();
+    expect(screen.getByLabelText('Reasoning Mode')).toHaveTextContent(
+      'Standard',
+    );
+    expect(screen.getByLabelText('Reasoning Mode')).toHaveTextContent('Pro');
   });
 
   it('keeps optional param inputs disabled until the include toggle is checked', async () => {
@@ -197,6 +210,8 @@ describe('ParameterControls', () => {
       providers: [
         makeProvider({
           id: 'o1',
+          protocol: 'openai-chat-completions',
+          baseUrl: 'https://api.openai.com/v1',
           models: [makeModel({ id: 'gpt-5.5' })],
         }),
       ],
@@ -274,31 +289,42 @@ describe('ParameterControls', () => {
     expect(screen.queryByLabelText('Budget Tokens')).not.toBeInTheDocument();
   });
 
-  it('shows thinking levels instead of budgets for Gemini 3 models', () => {
+  it('shows thinking levels with default-thinking note and hides checkbox for Gemini thinkingLevel models', () => {
     useProviderStore.setState({
       providers: [
         makeProvider({
           id: 'g3',
           type: 'google-gemini',
-          models: [makeModel({ id: 'gemini-3.6-flash' })],
+          models: [makeModel({ id: 'gemini-helium' })],
         }),
       ],
       selectedProviderId: 'g3',
-      selectedModelId: 'gemini-3.6-flash',
+      selectedModelId: 'gemini-helium',
     });
 
     render(<ParameterControls />);
 
+    expect(
+      screen.getByText(
+        'Thinking is enabled by default. Adjust Thinking Level to control reasoning depth.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Thinking')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Thinking Level')).toBeInTheDocument();
+    expect(screen.getByLabelText('Thinking Level')).toHaveTextContent(
+      'Minimal',
+    );
     expect(screen.queryByLabelText('Budget Tokens')).not.toBeInTheDocument();
   });
 
-  it('shows reasoning mode for GPT-5.6 models', () => {
+  it('shows reasoning mode for GPT-5.6 models on OpenAI', () => {
     useProviderStore.setState({
       providers: [
         makeProvider({
           id: 'openai',
           name: 'OpenAI',
+          protocol: 'openai-chat-completions',
+          baseUrl: 'https://api.openai.com/v1',
           models: [makeModel({ id: 'gpt-5.6' })],
         }),
       ],

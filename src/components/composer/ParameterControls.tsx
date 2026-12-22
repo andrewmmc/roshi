@@ -47,11 +47,14 @@ function ConfiguredSliderRow({ param }: { param: ResolvedSliderParam }) {
 
 const LEVEL_LABELS: Record<string, MessageKey> = {
   none: 'request.levelNone',
+  minimal: 'request.levelMinimal',
   low: 'request.levelLow',
   medium: 'request.levelMedium',
   high: 'request.levelHigh',
   xhigh: 'request.levelXhigh',
   max: 'request.levelMax',
+  standard: 'request.levelStandard',
+  pro: 'request.levelPro',
 };
 
 function SelectRow({
@@ -158,6 +161,9 @@ export function ParameterControls() {
   const usesDefaultAdaptiveThinking =
     capabilities?.params.thinking?.defaultMode === 'adaptive' &&
     effortSupport?.wireName === 'output_config.effort';
+  const usesDefaultThinkingLevel = Boolean(
+    effortSupport?.wireName.endsWith('thinkingLevel'),
+  );
 
   const temperatureParam = samplingParams.find(
     (param) => param.capabilityKey === 'temperature',
@@ -283,9 +289,13 @@ export function ParameterControls() {
 
       <SectionHeader>{t('request.advanced')}</SectionHeader>
 
-      {usesDefaultAdaptiveThinking ? (
+      {usesDefaultAdaptiveThinking || usesDefaultThinkingLevel ? (
         <p className="text-muted-foreground text-xs">
-          {t('request.defaultAdaptiveThinkingNote')}
+          {t(
+            usesDefaultThinkingLevel
+              ? 'request.defaultThinkingLevelNote'
+              : 'request.defaultAdaptiveThinkingNote',
+          )}
         </p>
       ) : (
         <CheckboxRow
@@ -331,7 +341,8 @@ export function ParameterControls() {
       {supportsThinking &&
         isAdaptiveThinkingOnly &&
         thinkingEnabled &&
-        !usesDefaultAdaptiveThinking && (
+        !usesDefaultAdaptiveThinking &&
+        !usesDefaultThinkingLevel && (
           <p className="text-muted-foreground/60 text-xs">
             {t('request.adaptiveThinkingNote')}
           </p>
