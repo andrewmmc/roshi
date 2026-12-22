@@ -75,6 +75,7 @@ export interface ModelCapabilities {
   streaming: boolean;
   inputModalities: ModelModality[];
   outputModalities: ModelModality[];
+  canonicalModelId?: string;
   tokenLimits?: {
     context?: number;
     output?: number;
