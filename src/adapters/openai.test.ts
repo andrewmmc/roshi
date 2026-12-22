@@ -20,7 +20,7 @@ describe('openaiAdapter', () => {
       expect(body.stream_options).toBeUndefined();
     });
 
-    it('sends GPT-5 verbosity as a top-level Chat Completions field', () => {
+    it('omits Responses-only verbosity on Chat Completions', () => {
       const request = makeRequest({
         model: 'gpt-5.5',
         effort: 'low',
@@ -29,15 +29,28 @@ describe('openaiAdapter', () => {
       const body = openaiAdapter.buildRequestBody(request, provider);
 
       expect(body.reasoning_effort).toBe('low');
-      expect(body.verbosity).toBe('high');
+      expect(body).not.toHaveProperty('verbosity');
     });
 
-    it('omits verbosity when unset', () => {
+    it('sends unified reasoning effort for OpenRouter requests', () => {
+      const openRouter = makeProvider({
+        name: 'OpenRouter',
+        baseUrl: 'https://openrouter.ai/api/v1',
+      });
       const body = openaiAdapter.buildRequestBody(
-        makeRequest({ model: 'gpt-5.5' }),
-        provider,
+        makeRequest({
+          model: 'openai/gpt-5.6',
+          effort: 'high',
+          maxTokens: 2048,
+          temperature: 0.7,
+        }),
+        openRouter,
       );
-      expect(body).not.toHaveProperty('verbosity');
+
+      expect(body.reasoning).toEqual({ effort: 'high' });
+      expect(body).not.toHaveProperty('reasoning_effort');
+      expect(body.max_tokens).toBe(2048);
+      expect(body.temperature).toBe(0.7);
     });
 
     it('prepends system prompt as first message', () => {

@@ -1,25 +1,6 @@
-import type {
-  EffortSupport,
-  ModelCapabilities,
-  ModelCapabilityPattern,
-} from './capabilities';
+import type { ModelCapabilities, ModelCapabilityPattern } from './capabilities';
 
 const unsupportedSamplingReason = 'request.reasonUnsupportedSampling' as const;
-
-// OpenAI models that accept `none` effort also accept sampling, but only then.
-const openAINoReasoningSamplingParams: Pick<
-  ModelCapabilities['params'],
-  'temperature' | 'topP'
-> = {
-  temperature: {
-    supported: true,
-    min: 0,
-    max: 2,
-    default: 1,
-    requiresEffort: 'none',
-  },
-  topP: { supported: true, min: 0, max: 1, requiresEffort: 'none' },
-};
 
 export const anthropicOpus47PlusCapabilities: ModelCapabilities = {
   streaming: true,
@@ -97,20 +78,34 @@ export const gpt5FamilyCapabilities: ModelCapabilities = {
   quirks: ['request.quirkResponsesApiRecommended'],
 };
 
-// GPT-5.1 and later accept `none` effort, which re-enables sampling.
-export const gpt5NoneEffortCapabilities: ModelCapabilities = {
-  ...gpt5FamilyCapabilities,
-  params: {
-    ...gpt5FamilyCapabilities.params,
-    ...openAINoReasoningSamplingParams,
+const nonReasoningSamplingParams = {
+  temperature: {
+    supported: true as const,
+    min: 0,
+    max: 2,
+    default: 1,
+    requiresEffort: 'none',
+  },
+  topP: {
+    supported: true as const,
+    min: 0,
+    max: 1,
+    requiresEffort: 'none',
   },
 };
 
-// https://developers.openai.com/api/docs/guides/latest-model/gpt-5.6
-export const gpt56FamilyCapabilities: ModelCapabilities = {
-  ...gpt5NoneEffortCapabilities,
+export const gpt5NonReasoningSamplingCapabilities: ModelCapabilities = {
+  ...gpt5FamilyCapabilities,
   params: {
-    ...gpt5NoneEffortCapabilities.params,
+    ...gpt5FamilyCapabilities.params,
+    ...nonReasoningSamplingParams,
+  },
+};
+
+export const gpt56FamilyCapabilities: ModelCapabilities = {
+  ...gpt5NonReasoningSamplingCapabilities,
+  params: {
+    ...gpt5NonReasoningSamplingCapabilities.params,
     effort: {
       levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
       defaultLevel: 'medium',
@@ -125,7 +120,7 @@ export const gpt56FamilyCapabilities: ModelCapabilities = {
 };
 
 // https://developers.openai.com/api/docs/guides/latest-model
-// Astra and Sol 6.1+ require reasoning; Terra, 6 Sol and Luna accept "none".
+// Astra and 6.1 Sol require reasoning; 6 Sol, Luna, and 6.1 Terra also accept "none".
 export const gpt6FamilyCapabilities: ModelCapabilities = {
   ...gpt56FamilyCapabilities,
   params: {
@@ -139,6 +134,14 @@ export const gpt6FamilyCapabilities: ModelCapabilities = {
       defaultLevel: 'medium',
       wireName: 'reasoning.effort',
     },
+  },
+};
+
+export const gpt63FamilyCapabilities: ModelCapabilities = {
+  ...gpt6FamilyCapabilities,
+  params: {
+    ...gpt6FamilyCapabilities.params,
+    reasoningMode: undefined,
   },
 };
 
@@ -200,9 +203,9 @@ export const gpt5ProCapabilities: ModelCapabilities = {
 };
 
 export const gpt51Capabilities: ModelCapabilities = {
-  ...gpt5NoneEffortCapabilities,
+  ...gpt5FamilyCapabilities,
   params: {
-    ...gpt5NoneEffortCapabilities.params,
+    ...gpt5FamilyCapabilities.params,
     effort: {
       levels: ['none', 'low', 'medium', 'high'],
       defaultLevel: 'medium',
@@ -211,8 +214,7 @@ export const gpt51Capabilities: ModelCapabilities = {
   },
 };
 
-// GPT-5.2 Pro and later Pro snapshots: medium, high (default) and xhigh.
-export const gpt5xProCapabilities: ModelCapabilities = {
+export const gpt5XProCapabilities: ModelCapabilities = {
   ...gpt5FamilyCapabilities,
   params: {
     ...gpt5FamilyCapabilities.params,
@@ -225,10 +227,10 @@ export const gpt5xProCapabilities: ModelCapabilities = {
 };
 
 export const gpt55ProCapabilities: ModelCapabilities = {
-  ...gpt5xProCapabilities,
+  ...gpt5XProCapabilities,
   streaming: false,
   quirks: [
-    ...(gpt5xProCapabilities.quirks ?? []),
+    ...(gpt5XProCapabilities.quirks ?? []),
     'request.quirkGpt55ProNoStreaming',
   ],
 };
@@ -248,42 +250,26 @@ export const geminiDefaultCapabilities: ModelCapabilities = {
   },
 };
 
-export const gemini3Capabilities: ModelCapabilities = {
-  ...geminiDefaultCapabilities,
-  params: {
-    ...geminiDefaultCapabilities.params,
-    thinking: { modes: ['adaptive'], defaultMode: 'adaptive' },
-    // `high` matches the API default when no thinking level is sent.
-    effort: {
-      levels: ['minimal', 'low', 'medium', 'high'],
-      defaultLevel: 'high',
-      wireName: 'generationConfig.thinkingConfig.thinkingLevel',
-    },
-  },
-};
-
-function withEffort(
-  base: ModelCapabilities,
-  effort: EffortSupport,
+function geminiThinkingLevelCapabilities(
+  levels: string[],
+  defaultLevel: string,
 ): ModelCapabilities {
-  return { ...base, params: { ...base.params, effort } };
+  return {
+    ...geminiDefaultCapabilities,
+    params: {
+      ...geminiDefaultCapabilities.params,
+      thinking: { modes: ['adaptive'], defaultMode: 'adaptive' },
+      effort: {
+        levels,
+        defaultLevel,
+        wireName: 'generationConfig.thinkingConfig.thinkingLevel',
+      },
+    },
+  };
 }
 
-function withoutReasoningMode(base: ModelCapabilities): ModelCapabilities {
-  const params = { ...base.params };
-  delete params.reasoningMode;
-  return { ...base, params };
-}
-
-const ANTHROPIC_5_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-
-// https://ai.google.dev/gemini-api/docs/thinking#thinking-levels
-const geminiThinkingLevels = (levels: string[], defaultLevel: string) =>
-  withEffort(gemini3Capabilities, {
-    levels,
-    defaultLevel,
-    wireName: 'generationConfig.thinkingConfig.thinkingLevel',
-  });
+export const gemini3Capabilities: ModelCapabilities =
+  geminiThinkingLevelCapabilities(['minimal', 'low', 'medium', 'high'], 'high');
 
 export const MODEL_CAPABILITY_OVERRIDES: Record<string, ModelCapabilities> = {
   'gpt-5.5-pro': gpt55ProCapabilities,
@@ -292,14 +278,18 @@ export const MODEL_CAPABILITY_OVERRIDES: Record<string, ModelCapabilities> = {
 
 export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
   {
-    // Default effort is `medium` for these; other Claude 5 models use `high`.
-    pattern:
-      /^claude-(?:opus-5-(?:[5-9]|\d{2})|sonnet-5-(?:[6-9]|\d{2})|haiku-(?:[5-9]|\d{2}))(?:-|$)/,
-    capabilities: withEffort(anthropicDefaultThinkingCapabilities, {
-      levels: ANTHROPIC_5_EFFORT_LEVELS,
-      defaultLevel: 'medium',
-      wireName: 'output_config.effort',
-    }),
+    pattern: /^claude-(?:opus|sonnet|haiku)-5-[56](?:-|$)/,
+    capabilities: {
+      ...anthropicDefaultThinkingCapabilities,
+      params: {
+        ...anthropicDefaultThinkingCapabilities.params,
+        effort: {
+          levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+          defaultLevel: 'medium',
+          wireName: 'output_config.effort',
+        },
+      },
+    },
   },
   {
     pattern: /^claude-opus-4-(?:[7-9]|\d{2})(?:-|$)/,
@@ -331,29 +321,27 @@ export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
           wireName: 'output_config.effort',
         },
       },
+      quirks: ['request.quirkAdaptiveThinkingOnly'],
     },
   },
   {
-    // GPT-6.3 Astra does not support `reasoning.mode: "pro"`.
-    pattern: /^gpt-6\.3-astra(?:-|$)/,
-    capabilities: withoutReasoningMode(gpt6FamilyCapabilities),
+    pattern: /^gpt-6\.3(?:\.|-|$)/,
+    capabilities: gpt63FamilyCapabilities,
   },
   {
-    pattern: /^gpt-6(?:-sol|(?:\.\d+)?-(?:luna|terra))(?:-|$)/,
-    capabilities: withEffort(
-      {
-        ...gpt6FamilyCapabilities,
-        params: {
-          ...gpt6FamilyCapabilities.params,
-          ...openAINoReasoningSamplingParams,
+    pattern: /^gpt-6(?:\.1-terra|-(?:sol|luna))(?:-|$)/,
+    capabilities: {
+      ...gpt6FamilyCapabilities,
+      params: {
+        ...gpt6FamilyCapabilities.params,
+        ...nonReasoningSamplingParams,
+        effort: {
+          levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+          defaultLevel: 'medium',
+          wireName: 'reasoning.effort',
         },
       },
-      {
-        levels: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
-        defaultLevel: 'medium',
-        wireName: 'reasoning.effort',
-      },
-    ),
+    },
   },
   {
     pattern: /^gpt-6(?:\.|-|$)/,
@@ -365,11 +353,15 @@ export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
   },
   {
     pattern: /^gpt-5\.\d+-pro(?:-|$)/,
-    capabilities: gpt5xProCapabilities,
+    capabilities: gpt5XProCapabilities,
   },
   {
-    pattern: /^gpt-5\.6(?:-|$)/,
+    pattern: /^gpt-5\.6(?!-pro(?:-|$))(?:-|$)/,
     capabilities: gpt56FamilyCapabilities,
+  },
+  {
+    pattern: /^gpt-5\.[245](?!-pro(?:-|$))(?:-|$)/,
+    capabilities: gpt5NonReasoningSamplingCapabilities,
   },
   {
     pattern: /^gpt-5-pro(?:-|$)/,
@@ -385,7 +377,7 @@ export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
   },
   {
     pattern: /^gpt-5(?:\.|-|$)/,
-    capabilities: gpt5NoneEffortCapabilities,
+    capabilities: gpt5FamilyCapabilities,
   },
   {
     pattern: /^o\d(?:-|$)/,
@@ -393,59 +385,56 @@ export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
   },
   {
     pattern: /^gemini-helium(?:-|$)/,
-    capabilities: geminiThinkingLevels(
+    capabilities: geminiThinkingLevelCapabilities(
       ['minimal', 'low', 'medium', 'high', 'xhigh'],
       'high',
     ),
   },
   {
-    pattern: /^gemini-4-carbon(?:-|$)/,
-    capabilities: geminiThinkingLevels(['low', 'medium', 'high'], 'medium'),
+    pattern: /^gemini-(?:4-carbon|3\.8-flash|flash-latest)(?:-|$)/,
+    capabilities: geminiThinkingLevelCapabilities(
+      ['low', 'medium', 'high'],
+      'medium',
+    ),
   },
   {
     pattern: /^gemini-(?:[4-9]|\d{2,})(?:[.-]|$)/,
-    capabilities: geminiThinkingLevels(
+    capabilities: geminiThinkingLevelCapabilities(
       ['low', 'medium', 'high', 'xhigh'],
       'high',
     ),
   },
   {
-    pattern: /^gemini-(?:3\.1-pro|pro-latest)(?:-|$)/,
-    capabilities: geminiThinkingLevels(['low', 'medium', 'high'], 'high'),
-  },
-  {
-    pattern: /^gemini-3-pro(?:-|$)/,
-    capabilities: geminiThinkingLevels(['low', 'high'], 'high'),
-  },
-  {
-    pattern: /^gemini-3\.\d+-flash-lite-image(?:-|$)/,
-    capabilities: geminiThinkingLevels(['minimal', 'high'], 'minimal'),
-  },
-  {
-    pattern: /^gemini-(?:3\.\d+-flash-lite|flash-lite-latest)(?:-|$)/,
-    capabilities: geminiThinkingLevels(
+    pattern: /^gemini-(?:3\.[15]-flash-lite|flash-lite-latest)(?:-|$)/,
+    capabilities: geminiThinkingLevelCapabilities(
       ['minimal', 'low', 'medium', 'high'],
       'minimal',
     ),
   },
   {
-    pattern: /^gemini-(?:3\.8-flash|flash-latest)(?:-|$)/,
-    capabilities: geminiThinkingLevels(['low', 'medium', 'high'], 'medium'),
-  },
-  {
     pattern: /^gemini-3\.6-flash(?:-|$)/,
-    capabilities: geminiThinkingLevels(
+    capabilities: geminiThinkingLevelCapabilities(
       ['minimal', 'low', 'medium', 'high'],
       'medium',
     ),
   },
   {
-    pattern: /^gemini-nano-banana(?:-|$)/,
-    capabilities: geminiThinkingLevels(['minimal', 'medium', 'high'], 'medium'),
+    pattern: /^gemini-3-flash-preview(?:-|$)/,
+    capabilities: gemini3Capabilities,
   },
   {
-    // Gemini 3+ and unversioned codenames/aliases use thinking levels.
-    pattern: /^gemini-(?:(?:3|\d{2,})(?:[.-]|$)|[a-z])/,
+    pattern: /^gemini-(?:3\.1-pro|pro-latest)(?:-|$)/,
+    capabilities: geminiThinkingLevelCapabilities(
+      ['low', 'medium', 'high'],
+      'high',
+    ),
+  },
+  {
+    pattern: /^gemini-3-pro(?:-|$)/,
+    capabilities: geminiThinkingLevelCapabilities(['low', 'high'], 'high'),
+  },
+  {
+    pattern: /^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/,
     capabilities: gemini3Capabilities,
   },
   {

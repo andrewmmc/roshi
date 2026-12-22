@@ -642,5 +642,209 @@ describe('models-api', () => {
         'gemini-2.0-flash',
       ]);
     });
+
+    it('parses temperature, reasoning, reasoning_options, experimental modes, and canonical_model_id', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              openai: {
+                id: 'openai',
+                name: 'OpenAI',
+                models: {
+                  'gpt-next': {
+                    id: 'gpt-next',
+                    name: 'GPT Next',
+                    canonical_model_id: 'gpt-6.3',
+                    temperature: false,
+                    reasoning: true,
+                    reasoning_options: ['low', 'medium', 'high', 'xhigh'],
+                    experimental: { modes: ['pro'] },
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'gpt-reasoner-default': {
+                    id: 'gpt-reasoner-default',
+                    name: 'GPT Reasoner Default',
+                    reasoning: true,
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                },
+              },
+              google: {
+                id: 'google',
+                name: 'Google',
+                models: {
+                  'gemini-4-neon': {
+                    id: 'gemini-4-neon',
+                    name: 'Gemini 4 Neon',
+                    reasoning: true,
+                    reasoning_options: ['low', 'high', 'xhigh'],
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'gemini-non-reasoning': {
+                    id: 'gemini-non-reasoning',
+                    name: 'Gemini Non-Reasoning',
+                    reasoning: false,
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                },
+              },
+              anthropic: {
+                id: 'anthropic',
+                name: 'Anthropic',
+                models: {
+                  'claude-next': {
+                    id: 'claude-next',
+                    name: 'Claude Next',
+                    reasoning: true,
+                    reasoning_options: ['low', 'xhigh'],
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                },
+              },
+            }),
+        }),
+      );
+
+      const openaiModels = await fetchModelsForProvider('openai');
+      const gptNext = openaiModels.find((m) => m.id === 'gpt-next');
+      expect(gptNext?.capabilities).toMatchObject({
+        canonicalModelId: 'gpt-6.3',
+        params: {
+          temperature: {
+            supported: false,
+            reason: 'request.reasonUnsupportedSampling',
+          },
+          effort: {
+            levels: ['low', 'medium', 'high', 'xhigh'],
+            defaultLevel: 'medium',
+            wireName: 'reasoning.effort',
+          },
+          reasoningMode: {
+            levels: ['standard', 'pro'],
+            defaultLevel: 'standard',
+            wireName: 'reasoning.mode',
+          },
+        },
+      });
+      const gptReasoner = openaiModels.find(
+        (m) => m.id === 'gpt-reasoner-default',
+      );
+      expect(gptReasoner?.capabilities?.params?.effort).toEqual({
+        levels: ['low', 'medium', 'high'],
+        defaultLevel: 'medium',
+        wireName: 'reasoning.effort',
+      });
+
+      const googleModels = await fetchModelsForProvider('google');
+      const neon = googleModels.find((m) => m.id === 'gemini-4-neon');
+      expect(neon?.capabilities?.params?.effort).toEqual({
+        levels: ['low', 'high', 'xhigh'],
+        defaultLevel: 'high',
+        wireName: 'generationConfig.thinkingConfig.thinkingLevel',
+      });
+      const nonReasoning = googleModels.find(
+        (m) => m.id === 'gemini-non-reasoning',
+      );
+      expect(nonReasoning?.capabilities?.params?.thinking).toBeUndefined();
+
+      const anthropicModels = await fetchModelsForProvider('anthropic');
+      expect(anthropicModels[0]?.capabilities?.params?.effort).toEqual({
+        levels: ['low', 'xhigh'],
+        defaultLevel: 'low',
+        wireName: 'output_config.effort',
+      });
+    });
+
+    it('filters incompatible Google endpoints and OpenRouter media/guard models', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              google: {
+                id: 'google',
+                name: 'Google',
+                models: {
+                  'gemini-4-neon': {
+                    id: 'gemini-4-neon',
+                    name: 'Gemini 4 Neon',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'gemini-2.5-flash-live-001': {
+                    id: 'gemini-2.5-flash-live-001',
+                    name: 'Live',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'deep-research-pro-preview-12-2025': {
+                    id: 'deep-research-pro-preview-12-2025',
+                    name: 'Deep Research',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'lyria-realtime-exp': {
+                    id: 'lyria-realtime-exp',
+                    name: 'Lyria',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'gemini-2.5-flash-image-preview': {
+                    id: 'gemini-2.5-flash-image-preview',
+                    name: 'Image',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'gemini-2.5-flash-native-audio-dialog': {
+                    id: 'gemini-2.5-flash-native-audio-dialog',
+                    name: 'Audio',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                },
+              },
+              openrouter: {
+                id: 'openrouter',
+                name: 'OpenRouter',
+                models: {
+                  'openai/gpt-5.6': {
+                    id: 'openai/gpt-5.6',
+                    name: 'GPT-5.6',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'meta-llama/llama-guard-4-12b': {
+                    id: 'meta-llama/llama-guard-4-12b',
+                    name: 'Llama Guard',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'openai/gpt-image-1.5': {
+                    id: 'openai/gpt-image-1.5',
+                    name: 'GPT Image',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'google/lyria-2': {
+                    id: 'google/lyria-2',
+                    name: 'Lyria 2',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                  'black-forest-labs/flux-2-pro': {
+                    id: 'black-forest-labs/flux-2-pro',
+                    name: 'Flux',
+                    modalities: { input: ['text'], output: ['text'] },
+                  },
+                },
+              },
+            }),
+        }),
+      );
+
+      const googleModels = await fetchModelsForProvider('google');
+      expect(googleModels.map((m) => m.id)).toEqual(['gemini-4-neon']);
+
+      const openRouterModels = await fetchModelsForProvider('openrouter');
+      expect(openRouterModels.map((m) => m.id)).toEqual([
+        'openrouter/auto',
+        'openrouter/free',
+        'openai/gpt-5.6',
+      ]);
+    });
   });
 });

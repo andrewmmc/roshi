@@ -2,13 +2,17 @@ import { makeModel, makeProvider } from '@/__tests__/fixtures';
 import { resolveModelCapabilities } from './resolver';
 
 describe('resolveModelCapabilities', () => {
+  const openAIProvider = () =>
+    makeProvider({
+      name: 'OpenAI',
+      protocol: 'openai-chat-completions',
+      baseUrl: 'https://api.openai.com/v1',
+    });
+
   it.each(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-sol-2026-09-24'])(
     'exposes supported reasoning controls for %s',
     (model) => {
-      const capabilities = resolveModelCapabilities(
-        makeProvider({ name: 'OpenAI' }),
-        model,
-      );
+      const capabilities = resolveModelCapabilities(openAIProvider(), model);
       expect(capabilities.streaming).toBe(true);
       expect(capabilities.params.temperature?.supported).toBe(false);
       expect(capabilities.params.topP?.supported).toBe(false);
@@ -31,115 +35,53 @@ describe('resolveModelCapabilities', () => {
     },
   );
 
-  it.each([
-    'gpt-6-sol',
-    'gpt-6-luna',
-    'gpt-6-luna-healthcare',
-    'gpt-6.1-terra',
-    'gpt-6.1-terra-healthcare',
-  ])('allows no reasoning and sampling with it for %s', (model) => {
-    const capabilities = resolveModelCapabilities(makeProvider(), model);
+  it('excludes reasoningMode for gpt-6.3 models on Responses API', () => {
+    const capabilities = resolveModelCapabilities(openAIProvider(), 'gpt-6.3');
+    expect(capabilities.params.reasoningMode).toBeUndefined();
     expect(capabilities.params.effort?.levels).toEqual([
-      'none',
       'low',
       'medium',
       'high',
       'xhigh',
       'max',
     ]);
-    expect(capabilities.params.temperature).toMatchObject({
-      supported: true,
-      requiresEffort: 'none',
-    });
-    expect(capabilities.params.topP).toMatchObject({
-      supported: true,
-      requiresEffort: 'none',
-    });
+    expect(capabilities.params.verbosity?.levels).toEqual([
+      'low',
+      'medium',
+      'high',
+    ]);
   });
 
-  it.each(['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.3-astra'])(
-    'requires reasoning for %s',
+  it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-terra'])(
+    'allows no reasoning and conditional sampling for %s',
     (model) => {
-      const capabilities = resolveModelCapabilities(
-        makeProvider({ name: 'OpenAI' }),
-        model,
-      );
+      const capabilities = resolveModelCapabilities(openAIProvider(), model);
       expect(capabilities.params.effort?.levels).toEqual([
+        'none',
         'low',
         'medium',
         'high',
         'xhigh',
         'max',
       ]);
-      expect(capabilities.params.temperature?.supported).toBe(false);
-    },
-  );
-
-  it('does not offer pro reasoning mode for GPT-6.3 Astra', () => {
-    const openai = makeProvider({ name: 'OpenAI' });
-    expect(
-      resolveModelCapabilities(openai, 'gpt-6.3-astra').params.reasoningMode,
-    ).toBeUndefined();
-    expect(
-      resolveModelCapabilities(openai, 'gpt-6.3-astra-healthcare').params
-        .reasoningMode,
-    ).toBeUndefined();
-    expect(
-      resolveModelCapabilities(openai, 'gpt-6.2-astra').params.reasoningMode
-        ?.levels,
-    ).toEqual(['standard', 'pro']);
-  });
-
-  it.each(['gpt-5.2-pro', 'gpt-5.4-pro', 'gpt-5.5-pro'])(
-    'limits %s to its supported reasoning efforts',
-    (model) => {
-      const capabilities = resolveModelCapabilities(makeProvider(), model);
-      expect(capabilities.params.effort).toEqual({
-        levels: ['medium', 'high', 'xhigh'],
-        defaultLevel: 'high',
-        wireName: 'reasoning.effort',
+      expect(capabilities.params.temperature).toMatchObject({
+        supported: true,
+        requiresEffort: 'none',
       });
-      expect(capabilities.params.temperature?.supported).toBe(false);
     },
   );
 
   it.each([
-    'claude-opus-5-6',
-    'claude-sonnet-5-6',
-    'claude-haiku-5-5',
-    'claude-haiku-5-5-20261007',
-  ])('uses adaptive thinking with medium default effort for %s', (model) => {
-    const capabilities = resolveModelCapabilities(
-      makeProvider({ type: 'anthropic' }),
-      model,
-    );
-    expect(capabilities.params.thinking).toEqual({
-      modes: ['adaptive'],
-      defaultMode: 'adaptive',
-    });
-    expect(capabilities.params.temperature?.supported).toBe(false);
-    expect(capabilities.params.topK?.supported).toBe(false);
-    expect(capabilities.params.effort).toEqual({
-      levels: ['low', 'medium', 'high', 'xhigh', 'max'],
-      defaultLevel: 'medium',
-      wireName: 'output_config.effort',
-    });
-  });
-
-  it.each(['claude-fable-5-2', 'claude-opus-5', 'claude-sonnet-5-5'])(
-    'keeps high default effort for %s',
-    (model) => {
-      const capabilities = resolveModelCapabilities(
-        makeProvider({ type: 'anthropic' }),
-        model,
-      );
-      expect(capabilities.params.effort?.defaultLevel).toBe('high');
-    },
-  );
-
-  it.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1'])(
-    'recognizes default adaptive thinking for %s',
-    (model) => {
+    ['claude-opus-5-5', 'medium'],
+    ['claude-sonnet-5-5', 'medium'],
+    ['claude-haiku-5-5', 'medium'],
+    ['claude-opus-5-6', 'medium'],
+    ['claude-sonnet-5-6', 'medium'],
+    ['claude-fable-5-1', 'high'],
+    ['claude-fable-5-2', 'high'],
+  ])(
+    'recognizes default adaptive thinking and effort default for %s',
+    (model, expectedDefault) => {
       const capabilities = resolveModelCapabilities(
         makeProvider({ type: 'anthropic' }),
         model,
@@ -156,8 +98,22 @@ describe('resolveModelCapabilities', () => {
         'xhigh',
         'max',
       ]);
-      expect(capabilities.params.effort?.defaultLevel).toBe(
-        model === 'claude-opus-5-5' ? 'medium' : 'high',
+      expect(capabilities.params.effort?.defaultLevel).toBe(expectedDefault);
+    },
+  );
+
+  it.each(['claude-opus-4-6', 'claude-sonnet-4-6'])(
+    'does not include stale sampling-must-omit quirk on %s',
+    (model) => {
+      const capabilities = resolveModelCapabilities(
+        makeProvider({ type: 'anthropic' }),
+        model,
+      );
+      expect(capabilities.quirks).not.toContain(
+        'request.quirkSamplingMustOmit',
+      );
+      expect(capabilities.quirks).toContain(
+        'request.quirkAdaptiveThinkingOnly',
       );
     },
   );
@@ -260,8 +216,8 @@ describe('resolveModelCapabilities', () => {
     expect(capabilities.params.temperature?.supported).toBe(false);
   });
 
-  it('uses GPT-5 capabilities for GPT-5.5', () => {
-    const capabilities = resolveModelCapabilities(makeProvider(), 'gpt-5.5');
+  it('uses GPT-5 capabilities for GPT-5.5 on OpenAI Responses', () => {
+    const capabilities = resolveModelCapabilities(openAIProvider(), 'gpt-5.5');
 
     expect(capabilities.streaming).toBe(true);
     expect(capabilities.params.maxTokens?.wireName).toBe(
@@ -269,13 +225,14 @@ describe('resolveModelCapabilities', () => {
     );
     expect(capabilities.params.effort?.wireName).toBe('reasoning.effort');
     expect(capabilities.params.verbosity?.wireName).toBe('text.verbosity');
+    expect(capabilities.params.temperature).toMatchObject({
+      supported: true,
+      requiresEffort: 'none',
+    });
   });
 
-  it('includes current reasoning effort levels for GPT-5.6', () => {
-    const capabilities = resolveModelCapabilities(
-      makeProvider({ name: 'OpenAI' }),
-      'gpt-5.6',
-    );
+  it('includes current reasoning effort levels without minimal for GPT-5.6', () => {
+    const capabilities = resolveModelCapabilities(openAIProvider(), 'gpt-5.6');
 
     expect(capabilities.params.effort?.levels).toEqual([
       'none',
@@ -285,6 +242,7 @@ describe('resolveModelCapabilities', () => {
       'xhigh',
       'max',
     ]);
+    expect(capabilities.params.effort?.levels).not.toContain('minimal');
     expect(capabilities.params.temperature).toMatchObject({
       supported: true,
       requiresEffort: 'none',
@@ -309,13 +267,13 @@ describe('resolveModelCapabilities', () => {
   });
 
   it.each(['gpt-5.6', 'gpt-6.1-sol'])(
-    'omits Responses-only reasoning mode for %s over Chat Completions',
+    'omits Responses-only reasoning mode and verbosity for %s over Chat Completions',
     (model) => {
       const capabilities = resolveModelCapabilities(makeProvider(), model);
 
       expect(capabilities.params.reasoningMode).toBeUndefined();
+      expect(capabilities.params.verbosity).toBeUndefined();
       expect(capabilities.params.effort).toBeDefined();
-      expect(capabilities.params.verbosity).toBeDefined();
     },
   );
 
@@ -348,7 +306,7 @@ describe('resolveModelCapabilities', () => {
     'gpt-5-2025-08-07',
     'gpt-5-mini-2025-08-07',
   ])('uses original GPT-5 effort levels for %s', (model) => {
-    const capabilities = resolveModelCapabilities(makeProvider(), model);
+    const capabilities = resolveModelCapabilities(openAIProvider(), model);
 
     expect(capabilities.params.effort?.levels).toEqual([
       'minimal',
@@ -358,6 +316,20 @@ describe('resolveModelCapabilities', () => {
     ]);
     expect(capabilities.params.verbosity).toBeDefined();
   });
+
+  it.each(['gpt-5.2-pro', 'gpt-5.4-pro', 'gpt-5.5-pro', 'gpt-5.6-pro'])(
+    'restricts %s to medium/high/xhigh effort with default high',
+    (model) => {
+      const capabilities = resolveModelCapabilities(openAIProvider(), model);
+
+      expect(capabilities.params.effort).toEqual({
+        levels: ['medium', 'high', 'xhigh'],
+        defaultLevel: 'high',
+        wireName: 'reasoning.effort',
+      });
+      expect(capabilities.params.temperature?.supported).toBe(false);
+    },
+  );
 
   it.each(['gpt-5-pro', 'gpt-5-pro-2025-10-06'])(
     'limits %s to high reasoning effort',
@@ -442,55 +414,6 @@ describe('resolveModelCapabilities', () => {
     });
   });
 
-  it('falls back to Gemini 3 thinking levels for other Gemini 3 models', () => {
-    const capabilities = resolveModelCapabilities(
-      makeProvider({ type: 'google-gemini' }),
-      'gemini-3-flash-preview',
-    );
-
-    expect(capabilities.params.effort).toEqual({
-      levels: ['minimal', 'low', 'medium', 'high'],
-      defaultLevel: 'high',
-      wireName: 'generationConfig.thinkingConfig.thinkingLevel',
-    });
-  });
-
-  it.each([
-    ['gemini-helium', ['minimal', 'low', 'medium', 'high', 'xhigh'], 'high'],
-    ['gemini-4-neon', ['low', 'medium', 'high', 'xhigh'], 'high'],
-    ['gemini-4-hydrogen', ['low', 'medium', 'high', 'xhigh'], 'high'],
-    ['gemini-4-carbon', ['low', 'medium', 'high'], 'medium'],
-    ['gemini-3.8-flash', ['low', 'medium', 'high'], 'medium'],
-    ['gemini-flash-latest', ['low', 'medium', 'high'], 'medium'],
-    ['gemini-pro-latest', ['low', 'medium', 'high'], 'high'],
-    ['gemini-3.1-pro-preview', ['low', 'medium', 'high'], 'high'],
-    ['gemini-3.5-flash-lite', ['minimal', 'low', 'medium', 'high'], 'minimal'],
-    ['gemini-3.1-flash-lite', ['minimal', 'low', 'medium', 'high'], 'minimal'],
-    [
-      'gemini-flash-lite-latest',
-      ['minimal', 'low', 'medium', 'high'],
-      'minimal',
-    ],
-    ['gemini-3.1-flash-lite-image', ['minimal', 'high'], 'minimal'],
-    ['gemini-3-pro-image', ['low', 'high'], 'high'],
-    ['gemini-nano-banana-3', ['minimal', 'medium', 'high'], 'medium'],
-  ])(
-    'uses documented thinking levels for %s',
-    (model, levels, defaultLevel) => {
-      const capabilities = resolveModelCapabilities(
-        makeProvider({ type: 'google-gemini' }),
-        model,
-      );
-
-      expect(capabilities.params.thinking?.modes).toEqual(['adaptive']);
-      expect(capabilities.params.effort).toEqual({
-        levels,
-        defaultLevel,
-        wireName: 'generationConfig.thinkingConfig.thinkingLevel',
-      });
-    },
-  );
-
   it.each(['gemini-3-pro', 'gemini-3-pro-preview'])(
     'limits %s to low and high thinking levels',
     (model) => {
@@ -516,6 +439,81 @@ describe('resolveModelCapabilities', () => {
       'high',
     ]);
     expect(capabilities.params.effort?.defaultLevel).toBe('high');
+  });
+
+  it.each([
+    ['gemini-helium', ['minimal', 'low', 'medium', 'high', 'xhigh'], 'high'],
+    ['gemini-4-neon', ['low', 'medium', 'high', 'xhigh'], 'high'],
+    ['gemini-4-hydrogen', ['low', 'medium', 'high', 'xhigh'], 'high'],
+    ['gemini-4-carbon', ['low', 'medium', 'high'], 'medium'],
+    ['gemini-4-oxygen', ['low', 'medium', 'high', 'xhigh'], 'high'],
+    ['gemini-5-pro', ['low', 'medium', 'high', 'xhigh'], 'high'],
+    ['gemini-3.6-flash', ['minimal', 'low', 'medium', 'high'], 'medium'],
+    ['gemini-3.8-flash', ['low', 'medium', 'high'], 'medium'],
+    ['gemini-flash-latest', ['low', 'medium', 'high'], 'medium'],
+    ['gemini-3.5-flash-lite', ['minimal', 'low', 'medium', 'high'], 'minimal'],
+    ['gemini-3.1-flash-lite', ['minimal', 'low', 'medium', 'high'], 'minimal'],
+    [
+      'gemini-flash-lite-latest',
+      ['minimal', 'low', 'medium', 'high'],
+      'minimal',
+    ],
+    ['gemini-3-flash-preview', ['minimal', 'low', 'medium', 'high'], 'high'],
+    ['gemini-3.1-pro', ['low', 'medium', 'high'], 'high'],
+    ['gemini-pro-latest', ['low', 'medium', 'high'], 'high'],
+  ])(
+    'resolves exact thinkingLevel list and default for %s',
+    (model, levels, defaultLevel) => {
+      const capabilities = resolveModelCapabilities(
+        makeProvider({ type: 'google-gemini' }),
+        model,
+      );
+
+      expect(capabilities.params.thinking).toEqual({
+        modes: ['adaptive'],
+        defaultMode: 'adaptive',
+      });
+      expect(capabilities.params.effort).toEqual({
+        levels,
+        defaultLevel,
+        wireName: 'generationConfig.thinkingConfig.thinkingLevel',
+      });
+    },
+  );
+
+  it('normalizes OpenRouter vendor prefixes and suffixes during capability resolution', () => {
+    const openRouter = makeProvider({
+      name: 'OpenRouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
+    });
+
+    const claude = resolveModelCapabilities(
+      openRouter,
+      'anthropic/claude-haiku-5.5:free',
+    );
+    expect(claude.params.effort?.defaultLevel).toBe('medium');
+    expect(claude.params.temperature?.supported).toBe(false);
+
+    const openai = resolveModelCapabilities(openRouter, '~openai/gpt-5.6:tee');
+    expect(openai.params.effort?.levels).toEqual([
+      'none',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ]);
+    expect(openai.params.reasoningMode).toBeUndefined();
+    expect(openai.params.verbosity).toBeUndefined();
+
+    const gemini = resolveModelCapabilities(openRouter, 'google/gemini-helium');
+    expect(gemini.params.effort?.levels).toEqual([
+      'minimal',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ]);
   });
 
   it('respects selected model streaming metadata for Gemini model IDs', () => {

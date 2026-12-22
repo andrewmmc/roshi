@@ -2,6 +2,7 @@ import type { CodeGenerator, CodeGenParams } from './types';
 import {
   buildAnthropicThinkingArgs,
   escapeJSString,
+  getAnthropicDefaultMaxTokens,
   getSendableMessages,
   anthropicRejectsSamplingParams,
   mergeCodegenCustomHeaders,
@@ -34,7 +35,9 @@ export const anthropicNodeGenerator: CodeGenerator = {
     const args: string[] = [];
     args.push(`  model: "${model}",`);
     // Anthropic requires max_tokens; fall back when the user left it optional.
-    args.push(`  max_tokens: ${maxTokens ?? 4096},`);
+    args.push(
+      `  max_tokens: ${maxTokens ?? getAnthropicDefaultMaxTokens(model)},`,
+    );
     args.push(`  messages: [`);
     args.push(messageLines.join('\n'));
     args.push(`  ],`);

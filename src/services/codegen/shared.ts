@@ -3,11 +3,16 @@ import type { CodeGenParams } from './types';
 import { mergeHeaderRecords } from '@/utils/headers';
 import {
   anthropicRejectsSamplingParams,
+  getAnthropicDefaultMaxTokens,
   usesAnthropicAdaptiveThinking,
   usesOpenAIResponsesApi,
 } from '@/models/model-families';
 
-export { anthropicRejectsSamplingParams, usesAnthropicAdaptiveThinking };
+export {
+  anthropicRejectsSamplingParams,
+  getAnthropicDefaultMaxTokens,
+  usesAnthropicAdaptiveThinking,
+};
 export {
   isSendableMessage,
   filterComposerMessages as getSendableMessages,

@@ -13,6 +13,13 @@ interface ApiModel {
   name: string;
   status?: string;
   release_date?: string;
+  temperature?: boolean;
+  reasoning?: boolean;
+  reasoning_options?: string[];
+  canonical_model_id?: string;
+  experimental?: {
+    modes?: string[];
+  };
   modalities?: {
     input?: string[];
     output?: string[];
@@ -60,7 +67,7 @@ function toProviderModel(
     source: 'models.dev',
     lastSyncedAt: DEFAULT_SYNCED_AT,
     maxTokens: tokenLimits?.output,
-    capabilities: getModelCapabilities(model),
+    capabilities: getModelCapabilities(providerKey, model),
     ...(pricing ? { pricing } : {}),
   };
 }
@@ -106,13 +113,39 @@ function getTokenLimits(
   };
 }
 
+function getEffortWireName(providerKey: string): string {
+  switch (providerKey) {
+    case 'anthropic':
+      return 'output_config.effort';
+    case 'google':
+      return 'generationConfig.thinkingConfig.thinkingLevel';
+    default:
+      return 'reasoning.effort';
+  }
+}
+
+function getDefaultEffortLevel(levels: string[]): string {
+  if (levels.includes('medium')) return 'medium';
+  if (levels.includes('high')) return 'high';
+  return levels[0];
+}
+
+function getNonEmptyStrings(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  return values.filter(
+    (value): value is string => typeof value === 'string' && value.length > 0,
+  );
+}
+
 function getModelCapabilities(
+  providerKey: string,
   model: ApiModel,
 ): ModelCapabilityOverrides | undefined {
   const inputModalities = getModalities(model.modalities?.input);
   const outputModalities = getModalities(model.modalities?.output);
   const tokenLimits = getTokenLimits(model);
   const capabilities: ModelCapabilityOverrides = {};
+  const params: NonNullable<ModelCapabilityOverrides['params']> = {};
 
   if (inputModalities.length > 0)
     capabilities.inputModalities = inputModalities;
@@ -120,27 +153,86 @@ function getModelCapabilities(
     capabilities.outputModalities = outputModalities;
   if (tokenLimits) capabilities.tokenLimits = tokenLimits;
 
+  const canonicalModelId = model.canonical_model_id?.trim();
+  if (canonicalModelId) {
+    capabilities.canonicalModelId = canonicalModelId;
+  }
+
+  if (model.temperature === false) {
+    params.temperature = {
+      supported: false,
+      reason: 'request.reasonUnsupportedSampling',
+    };
+  }
+
+  const reasoningOptions = getNonEmptyStrings(model.reasoning_options);
+  if (model.reasoning === false) {
+    params.thinking = undefined;
+  } else if (reasoningOptions.length > 0) {
+    params.effort = {
+      levels: reasoningOptions,
+      defaultLevel: getDefaultEffortLevel(reasoningOptions),
+      wireName: getEffortWireName(providerKey),
+    };
+  } else if (
+    model.reasoning === true &&
+    (providerKey === 'openai' || providerKey === 'openrouter')
+  ) {
+    params.effort = {
+      levels: ['low', 'medium', 'high'],
+      defaultLevel: 'medium',
+      wireName: 'reasoning.effort',
+    };
+  }
+
+  const modes = getNonEmptyStrings(model.experimental?.modes);
+  if (modes.includes('pro')) {
+    params.reasoningMode = {
+      levels: Array.from(new Set(['standard', ...modes])),
+      defaultLevel: 'standard',
+      wireName: 'reasoning.mode',
+    };
+  }
+
+  if (Object.keys(params).length > 0) {
+    capabilities.params = params;
+  }
+
   return Object.keys(capabilities).length > 0 ? capabilities : undefined;
 }
 
 // Served by dedicated endpoints (embeddings, audio, realtime, Live API), not
 // the chat/messages/generateContent endpoints the adapters call.
 const NON_CHAT_MODEL_ID =
-  /(?:^|[-/])(?:embedding|realtime|transcribe|tts|moderation|live)(?:[-.]|$)/;
+  /(?:^|[-/])(?:embedding|realtime|transcribe|tts|moderation|live)(?:[-.:]|$)/i;
+
+// Google models served by non-generateContent endpoints (Interactions / Live /
+// media generation) or dedicated image/audio pipelines.
+const GOOGLE_INCOMPATIBLE_MODEL_ID =
+  /(?:^|-)(?:deep-research|lyria|imagen|veo|native-audio|image-generation|image|audio)(?:[-.]|$)/i;
+
+// Pure media-generation and safety/guard classifier models on OpenRouter.
+const OPENROUTER_NON_CHAT_MODEL_ID =
+  /(?:^|[-/])(?:(?:llama-|prompt-|nemo|wild|aegis-|qwen\d*)?guard(?:ian)?|safeguard|shieldgemma|content-safety|imagen|veo|lyria|sora|flux|dall-e|gpt-image|gpt-audio|native-audio|image-generation|image|audio)(?:[-.:]|$)/i;
 
 function isTextChatModel(id: string, model: ApiModel): boolean {
   if (model.status === 'deprecated') return false;
   const output = model.modalities?.output ?? [];
-  return output.includes('text') && !NON_CHAT_MODEL_ID.test(id);
+  if (!output.includes('text')) return false;
+  const input = model.modalities?.input;
+  if (input && input.length > 0 && !input.includes('text')) return false;
+  return !NON_CHAT_MODEL_ID.test(id);
 }
 
-// Gemini Deep Research agents are only served by the Interactions API, not
-// `generateContent`.
-const GEMINI_INTERACTIONS_ONLY_MODEL_ID = /^deep-research(?:-|$)/;
+function isGoogleChatModel(id: string, model: ApiModel): boolean {
+  return isTextChatModel(id, model) && !GOOGLE_INCOMPATIBLE_MODEL_ID.test(id);
+}
 
-function isGeminiChatModel(id: string, model: ApiModel): boolean {
+function isOpenRouterChatModel(id: string, model: ApiModel): boolean {
   return (
-    isTextChatModel(id, model) && !GEMINI_INTERACTIONS_ONLY_MODEL_ID.test(id)
+    !OPENROUTER_HARDCODED_IDS.has(id) &&
+    isTextChatModel(id, model) &&
+    !OPENROUTER_NON_CHAT_MODEL_ID.test(id)
   );
 }
 
@@ -242,7 +334,7 @@ function parseModelsResponse(data: ModelsApiResponse): FetchedModels {
     google: data.google?.models
       ? sortByReleaseDate(
           'google',
-          collectModels(data.google.models, isGeminiChatModel),
+          collectModels(data.google.models, isGoogleChatModel),
         )
       : [],
     openrouter: data.openrouter?.models
@@ -250,11 +342,7 @@ function parseModelsResponse(data: ModelsApiResponse): FetchedModels {
           ...OPENROUTER_HARDCODED_MODELS,
           ...sortByReleaseDate(
             'openrouter',
-            collectModels(
-              data.openrouter.models,
-              (id, m) =>
-                isTextChatModel(id, m) && !OPENROUTER_HARDCODED_IDS.has(id),
-            ),
+            collectModels(data.openrouter.models, isOpenRouterChatModel),
           ),
         ]
       : OPENROUTER_HARDCODED_MODELS,

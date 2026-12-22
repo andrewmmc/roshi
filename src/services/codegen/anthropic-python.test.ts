@@ -89,6 +89,20 @@ describe('anthropicPythonGenerator', () => {
     expect(code).not.toContain('top_p=');
   });
 
+  it('uses higher default max_tokens fallback for adaptive thinking models', () => {
+    const code = anthropicPythonGenerator.generate(
+      makeCodeGenParams({
+        request: makeRequest({
+          model: 'claude-haiku-5-5',
+          maxTokens: undefined,
+          temperature: undefined,
+        }),
+      }),
+    );
+
+    expect(code).toContain('max_tokens=16384,');
+  });
+
   it('omits disabled sampling parameters and keeps required max_tokens', () => {
     const code = anthropicPythonGenerator.generate(
       makeCodeGenParams({

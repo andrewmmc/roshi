@@ -37,6 +37,21 @@ export function filterComposerMessages(
   return messages.filter(isSendableMessage);
 }
 
+function normalizeOptionalParam(value: string): string | undefined {
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function resolveOptionalLevel(
+  value: string,
+  support: { levels: string[]; defaultLevel: string } | undefined,
+): string | undefined {
+  if (!support) return undefined;
+  const normalized = normalizeOptionalParam(value);
+  if (!normalized || normalized === support.defaultLevel) return undefined;
+  return support.levels.includes(normalized) ? normalized : undefined;
+}
+
 export function buildNormalizedRequestFromComposer(
   composer: ComposerRequestFields,
   modelId: string,
@@ -58,9 +73,9 @@ export function buildNormalizedRequestFromComposer(
       : undefined,
     stream: composer.stream,
     systemPrompt: composer.systemPrompt || undefined,
-    effort: composer.effort,
-    reasoningMode: composer.reasoningMode,
-    verbosity: composer.verbosity,
+    effort: normalizeOptionalParam(composer.effort),
+    reasoningMode: normalizeOptionalParam(composer.reasoningMode),
+    verbosity: normalizeOptionalParam(composer.verbosity),
     thinking: composer.thinkingEnabled
       ? { enabled: true, budgetTokens: composer.thinkingBudgetTokens }
       : undefined,
@@ -92,13 +107,18 @@ export function buildCompatibleRequestFromComposer({
 
   request.stream =
     (streamOverride ?? composer.stream) && capabilities.streaming;
-  request.effort = capabilities.params.effort ? composer.effort : undefined;
-  request.reasoningMode = capabilities.params.reasoningMode
-    ? composer.reasoningMode
-    : undefined;
-  request.verbosity = capabilities.params.verbosity
-    ? composer.verbosity
-    : undefined;
+  request.effort = resolveOptionalLevel(
+    composer.effort,
+    capabilities.params.effort,
+  );
+  request.reasoningMode = resolveOptionalLevel(
+    composer.reasoningMode,
+    capabilities.params.reasoningMode,
+  );
+  request.verbosity = resolveOptionalLevel(
+    composer.verbosity,
+    capabilities.params.verbosity,
+  );
 
   return filterRequestByCapabilities(request, capabilities);
 }

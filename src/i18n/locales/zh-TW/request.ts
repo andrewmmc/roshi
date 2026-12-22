@@ -72,6 +72,8 @@ export const request = {
   levelHigh: '高',
   levelXhigh: '超高',
   levelMax: '最大',
+  levelStandard: '標準',
+  levelPro: '專業',
   presetDeterministic: '確定',
   presetDeterministicTitle: '確定性 — 可重現、精確的輸出（溫度 = 0）',
   presetBalanced: '平衡',
@@ -95,16 +97,17 @@ export const request = {
   paramInfoStream:
     '以串流方式即時接收 Token，而不是等待完整回應。適合長輸出與延遲測試。',
   paramInfoThinking:
-    '讓模型在回答前先進行內部推理，可提升困難或模糊問題的準確度。支援 Claude 3.7+、Gemini 思考模型與 GPT-5 系列。',
+    '讓模型在回答前先進行內部推理，可提升困難或模糊問題的準確度。支援 Claude 3.7+/4/5+、Gemini 思考模型與 OpenAI 推理系列。',
   paramInfoBudgetTokens:
     '模型可用於隱藏推理步驟的 Token 數量。越多 = 分析越深入、速度越慢、成本越高。',
   paramInfoEffort:
-    'o 系列與 Claude Opus 4.7+ 模型的推理深度。越高的推理努力代表輸出越完整，但成本與延遲也越高。',
+    'OpenAI o 系列、GPT-5/GPT-6、Claude 4.6/5+ 與 OpenRouter 推理模型的推理深度。越高的推理努力代表輸出越完整，但成本與延遲也越高。',
   paramInfoReasoningMode:
-    '為支援的 GPT-5.6 模型選擇標準或專業（pro）推理執行模式。',
+    '為 OpenAI Responses API 上支援的 GPT-5.6 與 GPT-6 模型選擇標準或專業（pro）推理執行模式。',
   paramInfoThinkingLevel:
-    '控制 Gemini 3 及更新模型的推理深度。支援的層級因模型而異。',
-  paramInfoVerbosity: '控制最終答案的長度與詳細程度（GPT-5 Responses API）。',
+    '控制 Gemini 3、Gemini 4、Gemini Helium 與最新別名模型的推理深度。支援的層級因模型而異。',
+  paramInfoVerbosity:
+    '控制在 OpenAI Responses API 上最終答案的長度與詳細程度（GPT-5 與 GPT-6 模型）。',
 
   // Composer misc
   system: '系統',
@@ -181,6 +184,7 @@ export const request = {
   thinkingUnsupportedModel: '此模型不支援思考控制項。',
   defaultAdaptiveThinkingNote:
     '預設啟用自適應思考。調整推理努力以控制推理深度。',
+  defaultThinkingLevelNote: '預設啟用思考。調整思考層級以控制推理深度。',
   reasonSamplingRequiresNoReasoning:
     '將推理努力設為「無」即可使用此模型的取樣參數。',
   reasonThinkingSampling: 'Claude 思考啟用時會省略取樣參數。',

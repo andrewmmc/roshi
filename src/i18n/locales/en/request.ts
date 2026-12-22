@@ -74,6 +74,8 @@ export const request = {
   levelHigh: 'High',
   levelXhigh: 'Extra High',
   levelMax: 'Max',
+  levelStandard: 'Standard',
+  levelPro: 'Pro',
   presetDeterministic: 'Determ.',
   presetDeterministicTitle:
     'Deterministic — reproducible, exact outputs (temp = 0)',
@@ -99,17 +101,17 @@ export const request = {
   paramInfoStream:
     'Receive tokens as they arrive instead of waiting for the full response. Useful for long outputs and latency testing.',
   paramInfoThinking:
-    'Lets the model reason internally before answering — can improve accuracy on hard or ambiguous questions. Supported on Claude 3.7+, Gemini thinking models, and GPT-5 series.',
+    'Lets the model reason internally before answering — can improve accuracy on hard or ambiguous questions. Supported on Claude 3.7+/4/5+, Gemini thinking models, and OpenAI reasoning series.',
   paramInfoBudgetTokens:
     'How many tokens the model may spend on hidden reasoning steps. More = deeper analysis, slower response, higher cost.',
   paramInfoEffort:
-    'Reasoning depth for o-series and Claude Opus 4.7+ models. Higher effort = more thorough output at greater cost and latency.',
+    'Reasoning depth for OpenAI o-series, GPT-5/GPT-6, Claude 4.6/5+, and OpenRouter reasoning models. Higher effort = more thorough output at greater cost and latency.',
   paramInfoReasoningMode:
-    'Selects standard or pro reasoning execution for supported GPT-5.6 models.',
+    'Selects standard or pro reasoning execution for supported GPT-5.6 and GPT-6 models on the OpenAI Responses API.',
   paramInfoThinkingLevel:
-    'Controls reasoning depth for Gemini 3 and newer models. Supported levels vary by model.',
+    'Controls reasoning depth for Gemini 3, Gemini 4, Gemini Helium, and latest-alias models. Supported levels vary by model.',
   paramInfoVerbosity:
-    'Controls how long and detailed the final answer is (GPT-5 Responses API).',
+    'Controls how long and detailed the final answer is on the OpenAI Responses API (GPT-5 and GPT-6 models).',
 
   // Composer misc
   system: 'System',
@@ -197,6 +199,8 @@ export const request = {
     'Thinking controls are not supported by this model.',
   defaultAdaptiveThinkingNote:
     'Adaptive thinking is enabled by default. Adjust Effort to control reasoning depth.',
+  defaultThinkingLevelNote:
+    'Thinking is enabled by default. Adjust Thinking Level to control reasoning depth.',
   reasonSamplingRequiresNoReasoning:
     'Set Effort to None to use sampling parameters on this model.',
   reasonThinkingSampling:

@@ -13,7 +13,7 @@ describe('openaiPythonGenerator', () => {
   });
 
   describe('generate', () => {
-    it('emits top-level verbosity for GPT-5 on Chat Completions', () => {
+    it('omits Responses-only verbosity on Chat Completions', () => {
       const code = openaiPythonGenerator.generate(
         makeCodeGenParams({
           model: 'gpt-5.5',
@@ -23,7 +23,23 @@ describe('openaiPythonGenerator', () => {
       );
       expect(code).toContain('client.chat.completions.create(');
       expect(code).toContain('reasoning_effort="low"');
-      expect(code).toContain('    verbosity="high",');
+      expect(code).not.toContain('verbosity');
+    });
+
+    it('emits unified reasoning effort via extra_body for OpenRouter requests', () => {
+      const code = openaiPythonGenerator.generate(
+        makeCodeGenParams({
+          provider: makeProvider({
+            name: 'OpenRouter',
+            baseUrl: 'https://openrouter.ai/api/v1',
+          }),
+          model: 'openai/gpt-5.6',
+          effort: 'high',
+        }),
+      );
+      expect(code).toContain('client.chat.completions.create(');
+      expect(code).toContain('extra_body={"reasoning": {"effort": "high"}},');
+      expect(code).not.toContain('reasoning_effort');
     });
 
     it('generates basic non-streaming code for default OpenAI', () => {
