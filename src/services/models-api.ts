@@ -134,6 +134,16 @@ function isTextChatModel(id: string, model: ApiModel): boolean {
   return output.includes('text') && !NON_CHAT_MODEL_ID.test(id);
 }
 
+// Gemini Deep Research agents are only served by the Interactions API, not
+// `generateContent`.
+const GEMINI_INTERACTIONS_ONLY_MODEL_ID = /^deep-research(?:-|$)/;
+
+function isGeminiChatModel(id: string, model: ApiModel): boolean {
+  return (
+    isTextChatModel(id, model) && !GEMINI_INTERACTIONS_ONLY_MODEL_ID.test(id)
+  );
+}
+
 export interface FetchedModels {
   openai: ProviderModel[];
   anthropic: ProviderModel[];
@@ -232,7 +242,7 @@ function parseModelsResponse(data: ModelsApiResponse): FetchedModels {
     google: data.google?.models
       ? sortByReleaseDate(
           'google',
-          collectModels(data.google.models, isTextChatModel),
+          collectModels(data.google.models, isGeminiChatModel),
         )
       : [],
     openrouter: data.openrouter?.models

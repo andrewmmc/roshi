@@ -246,6 +246,44 @@ describe('models-api', () => {
       expect(result.google.map((m) => m.id)).toEqual(['gemini-3-flash']);
     });
 
+    it('excludes Interactions-only Gemini Deep Research agents', async () => {
+      const textModel = (id: string) => ({
+        id,
+        name: id,
+        modalities: { input: ['text'], output: ['text'] },
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              openai: {
+                id: 'openai',
+                name: 'OpenAI',
+                models: { 'o3-deep-research': textModel('o3-deep-research') },
+              },
+              google: {
+                id: 'google',
+                name: 'Google',
+                models: Object.fromEntries(
+                  [
+                    'deep-research-preview-04-2026',
+                    'deep-research-max-preview-04-2026',
+                    'gemini-helium',
+                  ].map((id) => [id, textModel(id)]),
+                ),
+              },
+            }),
+        }),
+      );
+
+      const result = await fetchModelsFromApi();
+
+      expect(result.google.map((m) => m.id)).toEqual(['gemini-helium']);
+      expect(result.openai.map((m) => m.id)).toEqual(['o3-deep-research']);
+    });
+
     it('excludes Gemini embedding, deprecated, and non-text-output models', async () => {
       vi.stubGlobal(
         'fetch',
