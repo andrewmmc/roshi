@@ -68,6 +68,7 @@ export const request = {
   paramSliderAria: '{label} slider',
   moreInformation: 'More information',
   levelNone: 'None',
+  levelMinimal: 'Minimal',
   levelLow: 'Low',
   levelMedium: 'Medium',
   levelHigh: 'High',

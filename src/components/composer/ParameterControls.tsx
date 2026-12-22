@@ -47,6 +47,7 @@ function ConfiguredSliderRow({ param }: { param: ResolvedSliderParam }) {
 
 const LEVEL_LABELS: Record<string, MessageKey> = {
   none: 'request.levelNone',
+  minimal: 'request.levelMinimal',
   low: 'request.levelLow',
   medium: 'request.levelMedium',
   high: 'request.levelHigh',

@@ -66,6 +66,7 @@ export const request = {
   paramSliderAria: '{label}滑桿',
   moreInformation: '更多資訊',
   levelNone: '無',
+  levelMinimal: '極低',
   levelLow: '低',
   levelMedium: '中',
   levelHigh: '高',
