@@ -10,7 +10,7 @@ import type { NormalizedRequest } from '@/types/normalized';
 import { resolveProviderProtocol, type ProviderConfig } from '@/types/provider';
 
 const ANTHROPIC_NEXT_GEN =
-  /^claude-(?:opus|sonnet|fable|mythos)-(?:[5-9]|\d{2})(?:-|$)/;
+  /^claude-(?:opus|sonnet|haiku|fable|mythos)-(?:[5-9]|\d{2})(?:-|$)/;
 
 function anthropicOpus4Minor(model: string): number | null {
   const match = model.match(/^claude-opus-4-(\d{1,2})(?:-|$)/);
@@ -81,11 +81,18 @@ export function usesOpenAIResponsesApi(
   );
 }
 
+/**
+ * GPT-5.1+ and GPT-6 models accept `temperature`/`top_p` only with
+ * `none` reasoning effort; models without `none` reject it upstream.
+ */
 export function supportsOpenAINonReasoningSampling(
   model: string,
   effort: string | undefined,
 ): boolean {
-  return /^gpt-6-(?:sol|luna)(?:-|$)/.test(model) && effort === 'none';
+  return (
+    effort === 'none' &&
+    (isOpenAIGpt5Family(model) || isOpenAIGpt6Family(model))
+  );
 }
 
 /**
@@ -98,9 +105,11 @@ export function isOpenAIReasoningModel(model: string): boolean {
 
 /**
  * Gemini 3+ replaced `thinkingBudget` with the discrete `thinkingLevel`.
+ * Unversioned IDs (`gemini-helium`, `gemini-flash-latest`) are codenames or
+ * aliases for current models.
  */
 export function usesGeminiThinkingLevel(model: string): boolean {
-  return /^gemini-(?:[3-9]|\d{2,})(?:[.-]|$)/.test(model);
+  return /^gemini-(?:(?:[3-9]|\d{2,})(?:[.-]|$)|[a-z])/.test(model);
 }
 
 export type GeminiThinkingConfig =

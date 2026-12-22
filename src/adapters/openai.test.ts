@@ -131,6 +131,26 @@ describe('openaiAdapter', () => {
       expect(body.temperature).toBeUndefined();
     });
 
+    it.each(['gpt-6.1-terra', 'gpt-5.6-sol'])(
+      'sends sampling for %s only with none reasoning effort',
+      (model) => {
+        const withNone = openaiAdapter.buildRequestBody(
+          makeRequest({ model, effort: 'none', temperature: 0.4, topP: 0.8 }),
+          provider,
+        );
+        expect(withNone.reasoning_effort).toBe('none');
+        expect(withNone.temperature).toBe(0.4);
+        expect(withNone.top_p).toBe(0.8);
+
+        const withReasoning = openaiAdapter.buildRequestBody(
+          makeRequest({ model, effort: 'low', temperature: 0.4, topP: 0.8 }),
+          provider,
+        );
+        expect(withReasoning.temperature).toBeUndefined();
+        expect(withReasoning.top_p).toBeUndefined();
+      },
+    );
+
     it('omits legacy sampling controls for GPT-5 family chat requests', () => {
       const body = openaiAdapter.buildRequestBody(
         makeRequest({

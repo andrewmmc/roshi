@@ -160,6 +160,21 @@ describe('geminiAdapter', () => {
       expect(config.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
     });
 
+    it.each(['gemini-helium', 'gemini-flash-latest', 'gemini-4-neon'])(
+      'uses thinkingLevel instead of a budget for %s',
+      (model) => {
+        const request = makeRequest({
+          model,
+          thinking: { enabled: true, budgetTokens: 10240 },
+          effort: 'xhigh',
+        });
+        const body = geminiAdapter.buildRequestBody(request, geminiProvider());
+        const config = body.generationConfig as Record<string, unknown>;
+
+        expect(config.thinkingConfig).toEqual({ thinkingLevel: 'xhigh' });
+      },
+    );
+
     it('falls back to the API default Gemini 3 level when only thinking is on', () => {
       const request = makeRequest({
         model: 'gemini-3-pro-preview',

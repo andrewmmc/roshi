@@ -66,7 +66,7 @@ describe('ParameterControls', () => {
     expect(screen.getByLabelText('Include Temperature')).toBeDisabled();
     expect(screen.getByLabelText('Include Temperature')).toHaveAttribute(
       'title',
-      'Use reasoning effort and verbosity controls for GPT-5 models.',
+      'Set Effort to None to use sampling parameters on this model.',
     );
     expect(screen.getByLabelText('Include Top P')).toBeDisabled();
     expect(screen.getByLabelText('Include Frequency Penalty')).toBeDisabled();

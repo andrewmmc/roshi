@@ -221,6 +221,24 @@ describe('anthropicAdapter', () => {
       expect(body.temperature).toBeUndefined();
     });
 
+    it('treats Claude Haiku 5 like other Claude 5 models', () => {
+      const body = anthropicAdapter.buildRequestBody(
+        makeRequest({
+          model: 'claude-haiku-5-5',
+          temperature: 0.7,
+          topK: 10,
+          thinking: { enabled: true, budgetTokens: 2048 },
+          effort: 'low',
+        }),
+        provider,
+      );
+
+      expect(body.thinking).toEqual({ type: 'adaptive' });
+      expect(body.output_config).toEqual({ effort: 'low' });
+      expect(body.temperature).toBeUndefined();
+      expect(body.top_k).toBeUndefined();
+    });
+
     it('sends effort without requiring thinking to be enabled', () => {
       const body = anthropicAdapter.buildRequestBody(
         makeRequest({
