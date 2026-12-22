@@ -920,6 +920,8 @@ describe('useSendRequest', () => {
         providers: [
           makeProvider({
             id: 'p1',
+            protocol: 'openai-chat-completions',
+            baseUrl: 'https://api.openai.com/v1',
             models: [makeModel({ id: 'gpt-5.5' })],
           }),
         ],

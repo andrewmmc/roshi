@@ -159,15 +159,18 @@ export function mapGeminiUsage(
     | {
         promptTokenCount?: number;
         candidatesTokenCount?: number;
+        thoughtsTokenCount?: number;
         totalTokenCount?: number;
       }
     | undefined,
 ): NormalizedResponse['usage'] {
-  return usage
-    ? {
-        promptTokens: usage.promptTokenCount ?? 0,
-        completionTokens: usage.candidatesTokenCount ?? 0,
-        totalTokens: usage.totalTokenCount ?? 0,
-      }
-    : null;
+  if (!usage) return null;
+  const promptTokens = usage.promptTokenCount ?? 0;
+  const completionTokens =
+    (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0);
+  return {
+    promptTokens,
+    completionTokens,
+    totalTokens: usage.totalTokenCount ?? promptTokens + completionTokens,
+  };
 }

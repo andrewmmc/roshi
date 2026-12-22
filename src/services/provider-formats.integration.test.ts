@@ -86,7 +86,7 @@ describe('provider wire formats through the request pipeline', () => {
     expect(result.response.content).toBe('Hi!');
   });
 
-  it('sends GPT-5 verbosity over Chat Completions for compatible providers', async () => {
+  it('strips Responses-only verbosity over Chat Completions for compatible providers', async () => {
     const provider = makeProvider({ baseUrl: `${server.url}/v1` });
     server.on('POST', '/v1/chat/completions', () => ({
       json: makeOpenAIResponse({ model: 'gpt-5.5' }),
@@ -106,7 +106,6 @@ describe('provider wire formats through the request pipeline', () => {
       messages: [{ role: 'user', content: 'Hello' }],
       stream: false,
       reasoning_effort: 'high',
-      verbosity: 'low',
     });
   });
 

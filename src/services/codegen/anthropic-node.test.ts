@@ -95,6 +95,20 @@ describe('anthropicNodeGenerator', () => {
     expect(code).not.toContain('top_k:');
   });
 
+  it('uses higher default max_tokens fallback for adaptive thinking models', () => {
+    const code = anthropicNodeGenerator.generate(
+      makeCodeGenParams({
+        request: makeRequest({
+          model: 'claude-haiku-5-5',
+          maxTokens: undefined,
+          temperature: undefined,
+        }),
+      }),
+    );
+
+    expect(code).toContain('max_tokens: 16384,');
+  });
+
   it('matches adapter precedence and clamping for temperature and top_p', () => {
     const code = anthropicNodeGenerator.generate(
       makeCodeGenParams({

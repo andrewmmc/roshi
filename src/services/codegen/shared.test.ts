@@ -98,7 +98,7 @@ describe('codegen shared helpers', () => {
   });
 
   describe('shouldGenerateOpenAIResponses', () => {
-    it('returns true for responses protocol or OpenAI GPT-5 models', () => {
+    it('returns true for responses protocol or OpenAI GPT-5/6 models by protocol or base URL', () => {
       expect(
         shouldGenerateOpenAIResponses(
           makeProvider({ protocol: 'openai-responses' }),
@@ -107,13 +107,38 @@ describe('codegen shared helpers', () => {
       ).toBe(true);
       expect(
         shouldGenerateOpenAIResponses(
-          makeProvider({ name: 'OpenAI', type: 'openai-compatible' }),
+          makeProvider({
+            name: 'My Custom OpenAI',
+            type: 'openai-compatible',
+            protocol: 'openai-chat-completions',
+          }),
           'gpt-5.5',
+        ),
+      ).toBe(true);
+      expect(
+        shouldGenerateOpenAIResponses(
+          makeProvider({
+            name: 'Renamed',
+            type: 'openai-compatible',
+            protocol: 'openai-compatible-chat',
+            baseUrl: 'https://api.openai.com/v1',
+          }),
+          'gpt-6.3',
         ),
       ).toBe(true);
     });
 
-    it('returns false for unrelated providers and models', () => {
+    it('returns false for non-OpenAI providers even when named OpenAI', () => {
+      expect(
+        shouldGenerateOpenAIResponses(
+          makeProvider({
+            name: 'OpenAI',
+            protocol: 'openai-compatible-chat',
+            baseUrl: 'https://openrouter.ai/api/v1',
+          }),
+          'gpt-5.5',
+        ),
+      ).toBe(false);
       expect(shouldGenerateOpenAIResponses(makeProvider(), 'gpt-4')).toBe(
         false,
       );

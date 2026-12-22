@@ -35,10 +35,19 @@ describe('current model compatibility through the request pipeline', () => {
   it.each([
     ['gpt-6-sol', 'OpenAI'],
     ['gpt-6-luna', 'OpenAI'],
+    ['gpt-6.1-terra', 'OpenAI'],
+    ['gpt-5.6', 'OpenAI'],
     ['gpt-6-sol', 'Compatible'],
     ['gpt-6-luna', 'Compatible'],
   ])('allows sampling for %s without reasoning on %s', async (model, name) => {
-    const provider = makeProvider({ name, baseUrl: `${server.url}/v1` });
+    const provider = makeProvider({
+      name,
+      protocol:
+        name === 'OpenAI'
+          ? 'openai-chat-completions'
+          : 'openai-compatible-chat',
+      baseUrl: `${server.url}/v1`,
+    });
     const path = name === 'OpenAI' ? '/v1/responses' : '/v1/chat/completions';
     server.on('POST', path, () => ({
       json:
@@ -217,7 +226,11 @@ describe('current model compatibility through the request pipeline', () => {
       ],
     }));
     const result = await sendRequest({
-      provider: makeProvider({ name: 'OpenAI', baseUrl: `${server.url}/v1` }),
+      provider: makeProvider({
+        name: 'OpenAI',
+        protocol: 'openai-chat-completions',
+        baseUrl: `${server.url}/v1`,
+      }),
       request: makeRequest({ model, stream: true, effort: 'none' }),
     });
     expect(result.rawRequest.reasoning).toBeUndefined();
@@ -246,58 +259,60 @@ describe('current model compatibility through the request pipeline', () => {
     );
   });
 
-  it.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1'])(
-    'handles adaptive thinking and text blocks for %s',
-    async (model) => {
-      const provider = makeProvider({
-        type: 'anthropic',
-        baseUrl: `${server.url}/v1`,
-        endpoints: { chat: '/messages' },
-      });
-      const request = makeRequest({
+  it.each([
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
+    'claude-fable-5-1',
+  ])('handles adaptive thinking and text blocks for %s', async (model) => {
+    const provider = makeProvider({
+      type: 'anthropic',
+      baseUrl: `${server.url}/v1`,
+      endpoints: { chat: '/messages' },
+    });
+    const request = makeRequest({
+      model,
+      temperature: 0.7,
+      topP: 0.9,
+      topK: 10,
+      effort: 'max',
+      thinking: { enabled: true, budgetTokens: 2048 },
+    });
+    server.on('POST', '/v1/messages', () => ({
+      json: makeAnthropicResponse({
         model,
-        temperature: 0.7,
-        topP: 0.9,
-        topK: 10,
-        effort: 'max',
-        thinking: { enabled: true, budgetTokens: 2048 },
-      });
-      server.on('POST', '/v1/messages', () => ({
-        json: makeAnthropicResponse({
-          model,
-          content: [
-            {
-              type: 'thinking',
-              thinking: 'Thinking...',
-              signature: 'test-signature',
-            },
-            { type: 'text', text: 'Hello' },
-            { type: 'text', text: '!' },
-          ],
-        }),
-      }));
-      const result = await sendRequest({ provider, request });
-      expect(result.rawRequest).toEqual({
-        model,
-        messages: [{ role: 'user', content: 'Hello' }],
-        stream: false,
-        max_tokens: 4096,
-        thinking: { type: 'adaptive' },
-        output_config: { effort: 'max' },
-      });
-      expect(result.response.content).toBe('Hello!');
+        content: [
+          {
+            type: 'thinking',
+            thinking: 'Thinking...',
+            signature: 'test-signature',
+          },
+          { type: 'text', text: 'Hello' },
+          { type: 'text', text: '!' },
+        ],
+      }),
+    }));
+    const result = await sendRequest({ provider, request });
+    expect(result.rawRequest).toEqual({
+      model,
+      messages: [{ role: 'user', content: 'Hello' }],
+      stream: false,
+      max_tokens: 4096,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: 'max' },
+    });
+    expect(result.response.content).toBe('Hello!');
 
-      const node = anthropicNodeGenerator.generate({ provider, request });
-      const python = anthropicPythonGenerator.generate({ provider, request });
-      for (const code of [node, python]) {
-        expect(code).not.toContain('budget_tokens');
-        expect(code).not.toContain('temperature');
-        expect(code).not.toContain('content[0].text');
-      }
-      expect(node).toContain('.filter((block) => block.type === "text")');
-      expect(python).toContain('if block.type == "text"');
-    },
-  );
+    const node = anthropicNodeGenerator.generate({ provider, request });
+    const python = anthropicPythonGenerator.generate({ provider, request });
+    for (const code of [node, python]) {
+      expect(code).not.toContain('budget_tokens');
+      expect(code).not.toContain('temperature');
+      expect(code).not.toContain('content[0].text');
+    }
+    expect(node).toContain('.filter((block) => block.type === "text")');
+    expect(python).toContain('if block.type == "text"');
+  });
 
   it('leaves default thinking enabled while streaming Claude Opus 5.5', async () => {
     const model = 'claude-opus-5-5';
@@ -323,5 +338,71 @@ describe('current model compatibility through the request pipeline', () => {
     });
     expect(result.rawRequest.thinking).toBeUndefined();
     expect(result.response.content).toBe('Hello!');
+  });
+
+  it('uses 16384 default max_tokens and surfaces refusal errors on Anthropic adaptive models', async () => {
+    const provider = makeProvider({
+      type: 'anthropic',
+      baseUrl: `${server.url}/v1`,
+      endpoints: { chat: '/messages' },
+    });
+    server.on('POST', '/v1/messages', () => ({
+      json: makeAnthropicResponse({
+        model: 'claude-haiku-5-5',
+        stop_reason: 'refusal',
+        content: [],
+      }),
+    }));
+
+    await expect(
+      sendRequest({
+        provider,
+        request: makeRequest({
+          model: 'claude-haiku-5-5',
+          maxTokens: undefined,
+          temperature: undefined,
+        }),
+      }),
+    ).rejects.toThrow('Generation stopped: refusal');
+    expect(server.requests[0].body).toMatchObject({ max_tokens: 16384 });
+  });
+
+  it('sends Gemini 4 thinkingLevel without toggle and counts thoughtsTokenCount in usage', async () => {
+    const model = 'gemini-4-neon';
+    const provider = makeProvider({
+      name: 'Google Gemini',
+      type: 'google-gemini',
+      protocol: 'gemini-generate-content',
+      baseUrl: server.url,
+      auth: { type: 'api-key-header', headerName: 'x-goog-api-key' },
+      endpoints: { chat: '/v1beta/models' },
+    });
+    server.on('POST', `/v1beta/models/${model}:generateContent`, () => ({
+      json: {
+        candidates: [
+          { content: { parts: [{ text: 'Neon!' }] }, finishReason: 'STOP' },
+        ],
+        usageMetadata: {
+          promptTokenCount: 10,
+          candidatesTokenCount: 5,
+          thoughtsTokenCount: 30,
+          totalTokenCount: 45,
+        },
+        modelVersion: model,
+      },
+    }));
+
+    const result = await sendRequest({
+      provider,
+      request: makeRequest({ model, effort: 'xhigh', thinking: undefined }),
+    });
+    expect(result.rawRequest).toMatchObject({
+      generationConfig: { thinkingConfig: { thinkingLevel: 'xhigh' } },
+    });
+    expect(result.response.usage).toEqual({
+      promptTokens: 10,
+      completionTokens: 35,
+      totalTokens: 45,
+    });
   });
 });

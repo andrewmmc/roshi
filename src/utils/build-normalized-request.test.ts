@@ -138,6 +138,87 @@ describe('build-normalized-request', () => {
     expect(compatibility.request.stream).toBe(true);
   });
 
+  it('treats empty effort, reasoningMode, and verbosity strings as undefined', () => {
+    const request = buildNormalizedRequestFromComposer(
+      makeComposerFields({
+        effort: '',
+        reasoningMode: '   ',
+        verbosity: '',
+      }),
+      'gpt-5.6',
+    );
+
+    expect(request.effort).toBeUndefined();
+    expect(request.reasoningMode).toBeUndefined();
+    expect(request.verbosity).toBeUndefined();
+
+    const provider = makeProvider({
+      protocol: 'openai-chat-completions',
+      baseUrl: 'https://api.openai.com/v1',
+      models: [makeModel({ id: 'gpt-5.6' })],
+    });
+    const compatibility = buildCompatibleRequestFromComposer({
+      composer: makeComposerFields({
+        paramEnabled: createDefaultParamEnabled(),
+        effort: '',
+        reasoningMode: '',
+        verbosity: '',
+      }),
+      messages: [makeMessage({ role: 'user', content: 'Hello' })],
+      model: provider.models[0],
+      provider,
+      selectedModelId: 'gpt-5.6',
+    });
+
+    expect(compatibility.request.effort).toBeUndefined();
+    expect(compatibility.request.reasoningMode).toBeUndefined();
+    expect(compatibility.request.verbosity).toBeUndefined();
+    expect(compatibility.warnings).toEqual([]);
+  });
+
+  it('omits default effort, reasoningMode, and verbosity unless explicitly changed', () => {
+    const provider = makeProvider({
+      protocol: 'openai-chat-completions',
+      baseUrl: 'https://api.openai.com/v1',
+      models: [makeModel({ id: 'gpt-5.6' })],
+    });
+    const defaultResult = buildCompatibleRequestFromComposer({
+      composer: makeComposerFields({
+        paramEnabled: createDefaultParamEnabled(),
+        effort: 'medium',
+        reasoningMode: 'standard',
+        verbosity: 'medium',
+      }),
+      messages: [makeMessage({ role: 'user', content: 'Hello' })],
+      model: provider.models[0],
+      provider,
+      selectedModelId: 'gpt-5.6',
+    });
+
+    expect(defaultResult.request.effort).toBeUndefined();
+    expect(defaultResult.request.reasoningMode).toBeUndefined();
+    expect(defaultResult.request.verbosity).toBeUndefined();
+    expect(defaultResult.warnings).toEqual([]);
+
+    const explicitResult = buildCompatibleRequestFromComposer({
+      composer: makeComposerFields({
+        paramEnabled: createDefaultParamEnabled(),
+        effort: 'high',
+        reasoningMode: 'pro',
+        verbosity: 'low',
+      }),
+      messages: [makeMessage({ role: 'user', content: 'Hello' })],
+      model: provider.models[0],
+      provider,
+      selectedModelId: 'gpt-5.6',
+    });
+
+    expect(explicitResult.request.effort).toBe('high');
+    expect(explicitResult.request.reasoningMode).toBe('pro');
+    expect(explicitResult.request.verbosity).toBe('low');
+    expect(explicitResult.warnings).toEqual([]);
+  });
+
   it('treats whitespace-only messages as empty unless they have attachments', () => {
     expect(isSendableMessage(makeMessage({ content: '   ' }))).toBe(false);
     expect(
