@@ -58,3 +58,11 @@ fastlane/*.log
 .tmp/
 vendor/bundle/
 .bundle/
+
+# Swift / Xcode
+.build/
+RoshiKit/.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+/build/
