@@ -352,7 +352,7 @@ export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
     capabilities: gpt55ProCapabilities,
   },
   {
-    pattern: /^gpt-5\.[24]-pro(?:-|$)/,
+    pattern: /^gpt-5\.\d+-pro(?:-|$)/,
     capabilities: gpt5XProCapabilities,
   },
   {
@@ -391,13 +391,6 @@ export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
     ),
   },
   {
-    pattern: /^gemini-4-(?:neon|hydrogen)(?:-|$)/,
-    capabilities: geminiThinkingLevelCapabilities(
-      ['low', 'medium', 'high', 'xhigh'],
-      'high',
-    ),
-  },
-  {
     pattern: /^gemini-(?:4-carbon|3\.8-flash|flash-latest)(?:-|$)/,
     capabilities: geminiThinkingLevelCapabilities(
       ['low', 'medium', 'high'],
@@ -405,10 +398,24 @@ export const MODEL_CAPABILITY_PATTERNS: ModelCapabilityPattern[] = [
     ),
   },
   {
+    pattern: /^gemini-(?:[4-9]|\d{2,})(?:[.-]|$)/,
+    capabilities: geminiThinkingLevelCapabilities(
+      ['low', 'medium', 'high', 'xhigh'],
+      'high',
+    ),
+  },
+  {
     pattern: /^gemini-(?:3\.[15]-flash-lite|flash-lite-latest)(?:-|$)/,
     capabilities: geminiThinkingLevelCapabilities(
       ['minimal', 'low', 'medium', 'high'],
       'minimal',
+    ),
+  },
+  {
+    pattern: /^gemini-3\.6-flash(?:-|$)/,
+    capabilities: geminiThinkingLevelCapabilities(
+      ['minimal', 'low', 'medium', 'high'],
+      'medium',
     ),
   },
   {

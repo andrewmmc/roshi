@@ -317,7 +317,7 @@ describe('resolveModelCapabilities', () => {
     expect(capabilities.params.verbosity).toBeDefined();
   });
 
-  it.each(['gpt-5.2-pro', 'gpt-5.4-pro', 'gpt-5.5-pro'])(
+  it.each(['gpt-5.2-pro', 'gpt-5.4-pro', 'gpt-5.5-pro', 'gpt-5.6-pro'])(
     'restricts %s to medium/high/xhigh effort with default high',
     (model) => {
       const capabilities = resolveModelCapabilities(openAIProvider(), model);
@@ -409,7 +409,7 @@ describe('resolveModelCapabilities', () => {
     expect(capabilities.params.thinking?.modes).toEqual(['adaptive']);
     expect(capabilities.params.effort).toEqual({
       levels: ['minimal', 'low', 'medium', 'high'],
-      defaultLevel: 'high',
+      defaultLevel: 'medium',
       wireName: 'generationConfig.thinkingConfig.thinkingLevel',
     });
   });
@@ -446,6 +446,9 @@ describe('resolveModelCapabilities', () => {
     ['gemini-4-neon', ['low', 'medium', 'high', 'xhigh'], 'high'],
     ['gemini-4-hydrogen', ['low', 'medium', 'high', 'xhigh'], 'high'],
     ['gemini-4-carbon', ['low', 'medium', 'high'], 'medium'],
+    ['gemini-4-oxygen', ['low', 'medium', 'high', 'xhigh'], 'high'],
+    ['gemini-5-pro', ['low', 'medium', 'high', 'xhigh'], 'high'],
+    ['gemini-3.6-flash', ['minimal', 'low', 'medium', 'high'], 'medium'],
     ['gemini-3.8-flash', ['low', 'medium', 'high'], 'medium'],
     ['gemini-flash-latest', ['low', 'medium', 'high'], 'medium'],
     ['gemini-3.5-flash-lite', ['minimal', 'low', 'medium', 'high'], 'minimal'],
