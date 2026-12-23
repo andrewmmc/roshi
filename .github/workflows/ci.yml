@@ -2,75 +2,41 @@ name: CI
 
 on:
   pull_request:
-    branches: [master]
   push:
     branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
     # bump-version.sh pushes the same SHA to master and as a v* tag. Skip the
     # master branch push so only the tag-triggered Release workflow runs.
     if: "github.event_name != 'push' || github.ref_type != 'branch' || !startsWith(github.event.head_commit.message, 'chore(release): bump version to ')"
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
+      - name: Select Xcode
+        uses: ./.github/actions/select-xcode
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Lint (swift format)
+        run: swift format lint --strict --recursive App RoshiKit/Sources RoshiKit/Tests RoshiKit/Package.swift
 
-      - name: Lint
-        run: npm run lint
+      - name: Unit tests (RoshiKit)
+        working-directory: RoshiKit
+        run: swift test --parallel
 
-      - name: Format check
-        run: npm run format:check
-
-      - name: Test with coverage
-        run: npm run test:coverage
-
-      - name: Report coverage
-        if: always()
-        run: node scripts/report-coverage.mjs >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload coverage report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-report
-          path: coverage
-
-      - name: Type check and build
-        run: npm run build
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild -project Roshi.xcodeproj -scheme Roshi -configuration Release \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO build | tee build/xcodebuild.log | grep -E '(warning|error):|BUILD' || true
+          grep -q 'BUILD SUCCEEDED' build/xcodebuild.log
 
       - name: Validate App Store release notes
-        run: npm run validate:release-notes
-
-  e2e:
-    # Skip the master push from bump-version.sh: the tag-triggered Release
-    # workflow runs the same e2e suite on that SHA.
-    if: "github.event_name != 'push' || github.ref_type != 'branch' || !startsWith(github.event.head_commit.message, 'chore(release): bump version to ')"
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run Playwright e2e tests
-        uses: ./.github/actions/playwright-e2e
+        run: ./scripts/validate-release-notes.sh

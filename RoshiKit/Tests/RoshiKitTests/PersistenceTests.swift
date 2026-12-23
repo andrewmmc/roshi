@@ -66,7 +66,8 @@ import Testing
     }
 
     @Test func decodesWebExportDates() throws {
-        let json = #"{"id":"e","name":"x","variables":[],"createdAt":"2026-01-02T03:04:05.678Z","updatedAt":"2026-01-02T03:04:05Z"}"#
+        let json =
+            #"{"id":"e","name":"x","variables":[],"createdAt":"2026-01-02T03:04:05.678Z","updatedAt":"2026-01-02T03:04:05Z"}"#
         let environment = try RoshiJSON.decode(Environment.self, from: Data(json.utf8))
         #expect(RoshiJSON.formatDate(environment.createdAt) == "2026-01-02T03:04:05.678Z")
     }

@@ -1,12 +1,10 @@
-require 'json'
-
 default_platform(:mac)
 
 APP_BUNDLE_ID = ENV['APP_IDENTIFIER'] || 'com.roshi.desktop'
 
 def pkg_version
-  pkg_path = File.expand_path('../package.json', __dir__)
-  JSON.parse(File.read(pkg_path)).fetch('version')
+  xcconfig = File.read(File.expand_path('../Config/Version.xcconfig', __dir__))
+  xcconfig[/^MARKETING_VERSION = (.+)$/, 1] or UI.user_error!('MARKETING_VERSION missing from Config/Version.xcconfig')
 end
 
 def asc_api_key_from_env

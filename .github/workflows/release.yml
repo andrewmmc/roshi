@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
+    timeout-minutes: 45
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
@@ -32,89 +33,58 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           ref: ${{ env.RELEASE_TAG }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
+      - name: Check tag matches app version
+        run: |
+          version="$(sed -n 's/^MARKETING_VERSION = //p' Config/Version.xcconfig)"
+          if [[ "v$version" != "$RELEASE_TAG" ]]; then
+            echo "::error::Tag $RELEASE_TAG does not match MARKETING_VERSION $version"
+            exit 1
+          fi
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Select Xcode
+        uses: ./.github/actions/select-xcode
 
-      - name: Lint
-        run: npm run lint
+      - name: Lint (swift format)
+        run: swift format lint --strict --recursive App RoshiKit/Sources RoshiKit/Tests RoshiKit/Package.swift
 
-      - name: Format check
-        run: npm run format:check
-
-      - name: Test with coverage
-        run: npm run test:coverage
-
-      - name: Report coverage
-        if: always()
-        run: node scripts/report-coverage.mjs >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload coverage report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-report
-          path: coverage
-
-      - name: Run Playwright e2e tests
-        uses: ./.github/actions/playwright-e2e
-
-      - name: Type check and build
-        run: npm run build
+      - name: Unit tests (RoshiKit)
+        working-directory: RoshiKit
+        run: swift test --parallel
 
       - name: Validate App Store release notes
-        run: npm run validate:release-notes
+        run: ./scripts/validate-release-notes.sh
 
-  build-tauri:
+  build-macos:
     needs: ci
+    runs-on: macos-latest
+    timeout-minutes: 60
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            args: --target universal-apple-darwin
-            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-    runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           ref: ${{ env.RELEASE_TAG }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
+      - name: Select Xcode
+        uses: ./.github/actions/select-xcode
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust-targets }}
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: './src-tauri -> target'
-
-      - name: Install frontend dependencies
-        run: npm ci
-
-      - name: Set build env vars
+      - name: Import Developer ID certificate
+        env:
+          DEVELOPER_ID_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
         run: |
-          echo "APP_VERSION=${RELEASE_TAG#v}" >> $GITHUB_ENV
-          echo "APP_COMMIT=$(git rev-parse --short=9 HEAD)" >> $GITHUB_ENV
+          CERT_PATH=$RUNNER_TEMP/developer-id.p12
+          KEYCHAIN_PATH=$RUNNER_TEMP/build.keychain
+          echo "$DEVELOPER_ID_CERTIFICATE" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$DEVELOPER_ID_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain
 
       - name: Write App Store Connect API key
         env:
@@ -122,33 +92,93 @@ jobs:
         run: |
           mkdir -p ~/private_keys
           echo "$APPLE_API_KEY_BASE64" | base64 --decode > ~/private_keys/AuthKey_${{ vars.APPLE_API_KEY }}.p8
-          echo "API_KEY_PATH=$HOME/private_keys/AuthKey_${{ vars.APPLE_API_KEY }}.p8" >> $GITHUB_ENV
+          echo "API_KEY_PATH=$HOME/private_keys/AuthKey_${{ vars.APPLE_API_KEY }}.p8" >> "$GITHUB_ENV"
 
-      - name: Build Tauri app (Developer ID signed + notarized)
-        uses: tauri-apps/tauri-action@v1
+      - name: Archive (Developer ID signing)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VITE_APP_VERSION: ${{ env.APP_VERSION }}
-          VITE_APP_COMMIT: ${{ env.APP_COMMIT }}
-          APPLE_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ vars.DEVELOPER_ID_SIGNING_IDENTITY }}
+          DEVELOPER_ID_SIGNING_IDENTITY: ${{ vars.DEVELOPER_ID_SIGNING_IDENTITY }}
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Roshi.xcodeproj -scheme Roshi -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/Roshi.xcarchive" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="$DEVELOPER_ID_SIGNING_IDENTITY" \
+            OTHER_CODE_SIGN_FLAGS="--timestamp --keychain $RUNNER_TEMP/build.keychain"
+
+      - name: Export app
+        env:
+          DEVELOPER_ID_SIGNING_IDENTITY: ${{ vars.DEVELOPER_ID_SIGNING_IDENTITY }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>developer-id</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID:-XKK7J9PRAG}</string>
+            <key>signingCertificate</key><string>${DEVELOPER_ID_SIGNING_IDENTITY}</string>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Roshi.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export"
+
+      - name: Notarize and staple app
+        env:
           APPLE_API_KEY: ${{ vars.APPLE_API_KEY }}
-          APPLE_API_KEY_PATH: ${{ env.API_KEY_PATH }}
-        with:
-          tagName: ${{ env.RELEASE_TAG }}
-          releaseName: ${{ env.RELEASE_TAG }}
-          releaseDraft: false
-          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
-          generateReleaseNotes: true
-          args: ${{ matrix.args }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+        run: |
+          APP="$RUNNER_TEMP/export/Roshi.app"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/Roshi.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/Roshi.zip" \
+            --key "$API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$APP"
+
+      - name: Build, sign and notarize DMG
+        env:
+          DEVELOPER_ID_SIGNING_IDENTITY: ${{ vars.DEVELOPER_ID_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ vars.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          STAGING="$RUNNER_TEMP/dmg"
+          mkdir -p "$STAGING"
+          cp -R "$RUNNER_TEMP/export/Roshi.app" "$STAGING/"
+          ln -s /Applications "$STAGING/Applications"
+          DMG="Roshi_${VERSION}_universal.dmg"
+          hdiutil create -volname Roshi -srcfolder "$STAGING" -ov -format UDZO "$DMG"
+          codesign --sign "$DEVELOPER_ID_SIGNING_IDENTITY" --timestamp --keychain "$RUNNER_TEMP/build.keychain" "$DMG"
+          xcrun notarytool submit "$DMG" \
+            --key "$API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$DMG"
+          ditto -c -k --keepParent "$RUNNER_TEMP/export/Roshi.app" "Roshi_${VERSION}_universal.app.zip"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+          echo "APP_ZIP=Roshi_${VERSION}_universal.app.zip" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          prerelease=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$DMG" "$APP_ZIP" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$DMG" "$APP_ZIP" \
+              --title "$RELEASE_TAG" --generate-notes --verify-tag "${prerelease[@]}"
+          fi
 
   appstore-upload:
     needs:
       - ci
-      - build-tauri
+      - build-macos
     # Never upload pre-releases (tags containing a hyphen, e.g. v1.1.0-beta) to
     # App Store Connect.
     if: ${{ !contains(inputs.tag || github.ref_name, '-') }}

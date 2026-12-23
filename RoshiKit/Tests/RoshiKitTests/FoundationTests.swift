@@ -49,11 +49,12 @@ import Testing
 @Suite struct HeaderTests {
     @Test func mergeIsCaseInsensitiveAndKeepsFirstPosition() {
         let merged = mergeHeaderRecords(["A": "1", "Content-Type": "json"], ["content-type": "text", "B": "2"])
-        #expect(merged.entries == [
-            HistoryHeaderEntry(key: "A", value: "1"),
-            HistoryHeaderEntry(key: "content-type", value: "text"),
-            HistoryHeaderEntry(key: "B", value: "2"),
-        ])
+        #expect(
+            merged.entries == [
+                HistoryHeaderEntry(key: "A", value: "1"),
+                HistoryHeaderEntry(key: "content-type", value: "text"),
+                HistoryHeaderEntry(key: "B", value: "2"),
+            ])
     }
 
     @Test func headersToRecordSkipsBlankKeys() {
@@ -68,9 +69,12 @@ import Testing
         var provider = ProviderConfig(
             id: "p", name: "X", type: .openAICompatible, baseUrl: "https://x/", auth: ProviderAuth(type: .bearer),
             apiKey: "k", endpoints: ProviderEndpoints(chat: "/chat"))
-        #expect(buildJsonRequestHeaders(provider, customHeaders: nil, defaultApiKeyHeader: "x-api-key")["Authorization"] == "Bearer k")
+        #expect(
+            buildJsonRequestHeaders(provider, customHeaders: nil, defaultApiKeyHeader: "x-api-key")["Authorization"]
+                == "Bearer k")
         provider.auth = ProviderAuth(type: .apiKeyHeader)
-        #expect(buildJsonRequestHeaders(provider, customHeaders: nil, defaultApiKeyHeader: "x-api-key")["x-api-key"] == "k")
+        #expect(
+            buildJsonRequestHeaders(provider, customHeaders: nil, defaultApiKeyHeader: "x-api-key")["x-api-key"] == "k")
         #expect(joinBaseUrlAndEndpoint(provider.baseUrl, "/chat") == "https://x/chat")
         #expect(appendApiKeyQueryParam("https://x?a=1", apiKey: "a b") == "https://x?a=1&key=a%20b")
     }

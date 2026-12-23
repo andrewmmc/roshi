@@ -8,12 +8,8 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/bump-version.sh [patch|minor|major|x.y.z|vx.y.z] [options]
 
-Updates all release version files:
-  - package.json
-  - package-lock.json
-  - src-tauri/tauri.conf.json
-  - src-tauri/Cargo.toml
-  - src-tauri/Cargo.lock
+Updates the release version in Config/Version.xcconfig (MARKETING_VERSION)
+and increments CURRENT_PROJECT_VERSION (the build number).
 
 Examples:
   ./scripts/bump-version.sh patch
@@ -68,12 +64,9 @@ done
 
 cd "$REPO_ROOT"
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "Error: node is required" >&2
-  exit 1
-fi
-
-current="$(node -p "require('./package.json').version")"
+VERSION_FILE="Config/Version.xcconfig"
+current="$(sed -n 's/^MARKETING_VERSION = //p' "$VERSION_FILE")"
+build="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' "$VERSION_FILE")"
 semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'
 
 case "$TARGET" in
@@ -150,49 +143,12 @@ if [[ "$COMMIT" == "true" ]]; then
   fi
 fi
 
-node - "$next" <<'NODE'
-const fs = require('node:fs');
-
-const version = process.argv[2];
-
-const packageJsonPath = 'package.json';
-const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-packageJson.version = version;
-fs.writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
-
-const packageLockPath = 'package-lock.json';
-const packageLock = JSON.parse(fs.readFileSync(packageLockPath, 'utf8'));
-packageLock.version = version;
-packageLock.packages[''].version = version;
-fs.writeFileSync(packageLockPath, `${JSON.stringify(packageLock, null, 2)}\n`);
-
-const tauriConfigPath = 'src-tauri/tauri.conf.json';
-const tauriConfig = fs.readFileSync(tauriConfigPath, 'utf8');
-fs.writeFileSync(
-  tauriConfigPath,
-  tauriConfig.replace(/("version"\s*:\s*")[^"]+(")/, `$1${version}$2`),
-);
-
-const cargoTomlPath = 'src-tauri/Cargo.toml';
-const cargoToml = fs.readFileSync(cargoTomlPath, 'utf8');
-fs.writeFileSync(
-  cargoTomlPath,
-  cargoToml.replace(/^version = ".*"$/m, `version = "${version}"`),
-);
-
-const cargoLockPath = 'src-tauri/Cargo.lock';
-const cargoLock = fs.readFileSync(cargoLockPath, 'utf8');
-const nextCargoLock = cargoLock.replace(
-  /(\[\[package\]\]\nname = "roshi"\nversion = ")[^"]+(")/,
-  `$1${version}$2`,
-);
-
-if (nextCargoLock === cargoLock && !cargoLock.includes(`name = "roshi"\nversion = "${version}"`)) {
-  throw new Error('Could not find roshi package entry in src-tauri/Cargo.lock');
-}
-
-fs.writeFileSync(cargoLockPath, nextCargoLock);
-NODE
+next_build=$((build + 1))
+tmp="$(mktemp)"
+sed -e "s/^MARKETING_VERSION = .*/MARKETING_VERSION = ${next}/" \
+  -e "s/^CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = ${next_build}/" \
+  "$VERSION_FILE" > "$tmp"
+mv "$tmp" "$VERSION_FILE"
 
 echo "Bumped Roshi ${current} -> ${next}"
 
@@ -200,7 +156,7 @@ if [[ "$COMMIT" != "true" ]]; then
   exit 0
 fi
 
-git add package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+git add "$VERSION_FILE"
 
 if git diff --cached --quiet; then
   echo "No version file changes to commit"

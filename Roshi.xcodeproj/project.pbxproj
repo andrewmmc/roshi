@@ -19,6 +19,7 @@
 		8BD992C0FA4031DA26C0BE46 /* RoshiKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RoshiKit; path = RoshiKit; sourceTree = SOURCE_ROOT; };
 		9836659AFA5E0D52109D2144 /* Roshi.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Roshi.entitlements; sourceTree = "<group>"; };
 		AC62FABBC575AFB5AC9A0197 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				249141E454C0A7512AA32FDB /* App */,
+				A576850B951413C6D08CB689 /* Config */,
 				98957D0502584B6B5F49EF75 /* Packages */,
 				36460B08D4D2E4CB292C444A /* Products */,
 			);
@@ -75,6 +77,14 @@
 				8BD992C0FA4031DA26C0BE46 /* RoshiKit */,
 			);
 			name = Packages;
+			sourceTree = "<group>";
+		};
+		A576850B951413C6D08CB689 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		F3E0E417B498863D5EBAD0C2 /* Resources */ = {
@@ -170,6 +180,7 @@
 /* Begin XCBuildConfiguration section */
 		357F059CB59BD5F34DDA28CF /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -202,7 +213,6 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = XKK7J9PRAG;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -217,7 +227,6 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -276,6 +285,7 @@
 		};
 		C76AC3F64106E1D4DADBD47F /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -308,7 +318,6 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = XKK7J9PRAG;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -329,7 +338,6 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
