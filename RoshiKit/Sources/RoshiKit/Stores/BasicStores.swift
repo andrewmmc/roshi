@@ -74,6 +74,16 @@ public final class ThemeStore {
     public func toggle(currentlyDark: Bool) {
         setTheme(currentlyDark ? .light : .dark)
     }
+
+    /// Apply the previous app's theme when this install has not chosen one yet.
+    public func adoptImportedPreference(_ raw: String?) {
+        guard defaults.string(forKey: Self.storageKey) == nil, let raw else { return }
+        if raw == ThemePreference.dark.rawValue {
+            setTheme(.dark)
+        } else if raw == ThemePreference.light.rawValue {
+            setTheme(.light)
+        }
+    }
 }
 
 @MainActor @Observable

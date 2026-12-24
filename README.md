@@ -155,6 +155,8 @@ Roshi is open source under the [MIT License](LICENSE). It has no backend, accoun
 
 API keys are stored in the macOS Keychain and sent directly to the selected provider. Roshi has no server that sees those keys.
 
+The first launch of this native app imports the previous Roshi library when no native data exists yet. That includes providers and API keys, history, collections, environments, eval runs, request tabs, and the saved theme. Later launches leave the native library unchanged.
+
 ## Development
 
 > Looking to use Roshi? [Install the desktop app](#install). This section is for contributors.
