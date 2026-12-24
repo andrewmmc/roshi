@@ -198,11 +198,44 @@ import Testing
         #expect(formatHistoryPrompt(entry) == "[system]\nBe brief\n\n[user]\nHi")
     }
 
-    @Test func tokenEstimateIsPositiveForText() {
-        let count = estimateTokenCount(
-            messages: [NormalizedMessage(role: .user, content: "Hello world")], systemPrompt: "")
-        #expect(count > 0)
+    @Test func tokenEstimateMatchesO200kChatCounts() {
         #expect(estimateTokenCount(messages: [], systemPrompt: "") == 0)
+        #expect(
+            estimateTokenCount(messages: [NormalizedMessage(role: .user, content: "   ")], systemPrompt: "") == 0)
+        #expect(
+            estimateTokenCount(messages: [NormalizedMessage(role: .user, content: "Hello, world!")], systemPrompt: "")
+                == 11)
+        #expect(estimateTokenCount(messages: [NormalizedMessage(role: .user, content: "Hi")], systemPrompt: "") == 8)
+        #expect(
+            estimateTokenCount(
+                messages: [NormalizedMessage(role: .user, content: "Hi")],
+                systemPrompt: "You are a helpful assistant that speaks only in haiku.") == 24)
+        #expect(
+            estimateTokenCount(
+                messages: [
+                    NormalizedMessage(role: .user, content: "Hello"),
+                    NormalizedMessage(role: .assistant, content: "Hi there! How can I help you today?"),
+                    NormalizedMessage(role: .user, content: "Tell me a joke."),
+                ], systemPrompt: "") == 31)
+        #expect(
+            estimateTokenCount(
+                messages: [
+                    NormalizedMessage(role: .user, content: "The quick brown fox jumps over the lazy dog.")
+                ], systemPrompt: "") == 17)
+        #expect(
+            estimateTokenCount(messages: [NormalizedMessage(role: .user, content: "Hello world")], systemPrompt: "")
+                == 9)
+        #expect(
+            estimateTokenCount(messages: [NormalizedMessage(role: .assistant, content: "")], systemPrompt: "") == 7)
+        #expect(
+            estimateTokenCount(
+                messages: [NormalizedMessage(role: .user, content: "日本語のテキストです。")], systemPrompt: "") == 15)
+        #expect(
+            estimateTokenCount(
+                messages: [NormalizedMessage(role: .user, content: "Summarize {{topic}}")], systemPrompt: "Be brief")
+                == 19)
+        #expect(estimateTokens(in: "Hello") == 1)
+        #expect(estimateTokens(in: "The quick brown fox jumps over the lazy dog.") == 10)
     }
 
     @Test func modelCompatibilitySummaryReportsUnknownAndSupportedCapabilities() {
