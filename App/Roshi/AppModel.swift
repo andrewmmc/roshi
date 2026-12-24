@@ -49,6 +49,7 @@ final class AppModel {
 
     private var sendTask: Task<Void, Never>?
     private var evalTask: Task<Void, Never>?
+    private var persistTask: Task<Void, Never>?
 
     init(
         database: AppDatabase = AppDatabase(directory: AppDatabase.defaultDirectory),
@@ -250,8 +251,19 @@ final class AppModel {
     }
 
     func persistActiveTab() {
+        persistTask?.cancel()
+        persistTask = nil
         tabs.updateActive(composer: composer.snapshot, selection: currentSelection(), label: providers.selectedModelId)
         Task { try? await tabs.persist() }
+    }
+
+    func schedulePersist() {
+        persistTask?.cancel()
+        persistTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            persistActiveTab()
+        }
     }
 
     func currentSelection() -> RequestSelection {
@@ -486,13 +498,14 @@ final class AppModel {
         Task { try? await evalRuns.save(record) }
     }
 
-    func addEvalRunner() {
-        guard let provider = providers.selectedProvider, let model = providers.selectedModelId else { return }
-        guard !evalRunners.contains(where: { $0.providerId == provider.id && $0.modelId == model }) else { return }
+    func addEvalRunner(providerId: String, modelId: String) {
+        guard let provider = providers.providers.first(where: { $0.id == providerId }) else { return }
+        guard provider.models.contains(where: { $0.id == modelId }) else { return }
+        guard !evalRunners.contains(where: { $0.providerId == provider.id && $0.modelId == modelId }) else { return }
         evalRunners.append(
             EvalRunner(
-                providerId: provider.id, providerName: provider.name, modelId: model,
-                label: "\(provider.name) / \(model)"))
+                providerId: provider.id, providerName: provider.name, modelId: modelId,
+                label: "\(provider.name) / \(modelId)"))
     }
 }
 

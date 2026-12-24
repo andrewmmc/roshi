@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationSplitView {
@@ -26,7 +27,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.ui.settingsOpen) {
             SettingsView(model: model)
-                .frame(minWidth: 820, minHeight: 560)
+                .frame(minWidth: 980, idealWidth: 1040, minHeight: 680, idealHeight: 720)
         }
         .sheet(isPresented: $model.ui.commandPaletteOpen) {
             CommandPaletteView(model: model)
@@ -58,6 +59,13 @@ struct ContentView: View {
             if let error = model.loadError {
                 ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
             }
+        }
+        .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
+        .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
+        .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
+        .onChange(of: model.environments.selectedEnvironmentId) { _, _ in model.schedulePersist() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.persistActiveTab() }
         }
     }
 

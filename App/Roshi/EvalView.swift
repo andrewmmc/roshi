@@ -3,14 +3,32 @@ import SwiftUI
 
 struct EvalView: View {
     @Bindable var model: AppModel
+    @State private var runnerProviderId = ""
+    @State private var runnerModelId = ""
 
     var body: some View {
         HSplitView {
             ComposerView(model: model)
                 .frame(minWidth: 320)
             VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.string("eval.runnersHint")).font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button(L10n.string("eval.addRunner")) { model.addEvalRunner() }
+                    Picker(L10n.string("request.provider"), selection: $runnerProviderId) {
+                        ForEach(model.providers.providers) { provider in
+                            Text(provider.name).tag(provider.id)
+                        }
+                    }
+                    .frame(maxWidth: 180)
+                    Picker(L10n.string("request.model"), selection: $runnerModelId) {
+                        ForEach(runnerModels) { item in
+                            Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
+                        }
+                    }
+                    .frame(maxWidth: 200)
+                    Button(L10n.string("eval.addRunner")) {
+                        model.addEvalRunner(providerId: runnerProviderId, modelId: runnerModelId)
+                    }
+                    .disabled(runnerProviderId.isEmpty || runnerModelId.isEmpty || model.evalRunning)
                     if model.evalRunning {
                         Button(L10n.string("common.cancel")) { model.cancelEval() }
                     } else {
@@ -26,14 +44,27 @@ struct EvalView: View {
                             Button(L10n.string("common.delete")) {
                                 model.evalRunners.removeAll { $0.id == runner.id }
                             }
+                            .disabled(model.evalRunning)
                         }
                     }
                 }
                 .frame(maxHeight: 140)
 
-                Toggle(L10n.string("eval.judge"), isOn: $model.judgeConfig.enabled)
+                Toggle(L10n.string("eval.enableJudge"), isOn: $model.judgeConfig.enabled)
+                    .disabled(model.evalRunning)
                 if model.judgeConfig.enabled {
-                    TextField(L10n.string("eval.judgeModel"), text: judgeModelBinding)
+                    HStack {
+                        Picker(L10n.string("eval.judgeProvider"), selection: judgeProviderBinding) {
+                            ForEach(model.providers.providers) { provider in
+                                Text(provider.name).tag(provider.id)
+                            }
+                        }
+                        Picker(L10n.string("eval.judgeModel"), selection: judgeModelBinding) {
+                            ForEach(judgeModels) { item in
+                                Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
+                            }
+                        }
+                    }
                     Text(L10n.string("eval.rubric")).font(.caption).foregroundStyle(.secondary)
                     TextEditor(text: $model.judgeConfig.rubric)
                         .frame(minHeight: 64)
@@ -57,6 +88,41 @@ struct EvalView: View {
                 }
             }
             .padding(12)
+        }
+        .onAppear { seedRunnerSelection() }
+        .onChange(of: model.providers.selectedModelId) { _, _ in seedRunnerSelection() }
+        .onChange(of: runnerProviderId) { _, _ in
+            if !runnerModels.contains(where: { $0.id == runnerModelId }) {
+                runnerModelId = runnerModels.first?.id ?? ""
+            }
+        }
+    }
+
+    private var runnerModels: [ProviderModel] {
+        model.providers.providers.first { $0.id == runnerProviderId }?.models ?? []
+    }
+
+    private var judgeModels: [ProviderModel] {
+        let providerId = model.judgeConfig.runner?.providerId ?? runnerProviderId
+        return model.providers.providers.first { $0.id == providerId }?.models ?? []
+    }
+
+    private func seedRunnerSelection() {
+        if runnerProviderId.isEmpty {
+            runnerProviderId = model.providers.selectedProviderId ?? model.providers.providers.first?.id ?? ""
+        }
+        if runnerModelId.isEmpty || !runnerModels.contains(where: { $0.id == runnerModelId }) {
+            let preferred = model.providers.selectedModelId
+            if let preferred, runnerModels.contains(where: { $0.id == preferred }) {
+                runnerModelId = preferred
+            } else {
+                runnerModelId = runnerModels.first?.id ?? ""
+            }
+        }
+        if model.judgeConfig.runner == nil, let providerId = model.providers.selectedProviderId,
+            let modelId = model.providers.selectedModelId
+        {
+            model.judgeConfig.runner = JudgeRunnerSelection(providerId: providerId, modelId: modelId)
         }
     }
 
@@ -146,11 +212,23 @@ struct EvalView: View {
         }
     }
 
+    private var judgeProviderBinding: Binding<String> {
+        Binding(
+            get: { model.judgeConfig.runner?.providerId ?? runnerProviderId },
+            set: { providerId in
+                let models = model.providers.providers.first { $0.id == providerId }?.models ?? []
+                let modelId = models.first?.id ?? ""
+                model.judgeConfig.runner =
+                    modelId.isEmpty ? nil : JudgeRunnerSelection(providerId: providerId, modelId: modelId)
+            })
+    }
+
     private var judgeModelBinding: Binding<String> {
         Binding(
-            get: { model.judgeConfig.runner?.modelId ?? model.providers.selectedModelId ?? "" },
+            get: { model.judgeConfig.runner?.modelId ?? "" },
             set: { modelId in
-                guard let providerId = model.providers.selectedProviderId else { return }
+                let providerId = model.judgeConfig.runner?.providerId ?? runnerProviderId
+                guard !providerId.isEmpty else { return }
                 model.judgeConfig.runner = JudgeRunnerSelection(providerId: providerId, modelId: modelId)
             })
     }
