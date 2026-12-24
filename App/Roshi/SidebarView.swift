@@ -23,15 +23,13 @@ struct SidebarView: View {
                 Picker("", selection: $model.ui.sidebarSection) {
                     Text(L10n.string("navigation.history")).tag(SidebarSection.history)
                     Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
-                    Text(L10n.string("navigation.eval")).tag(SidebarSection.evals)
                 }
                 .pickerStyle(.segmented)
                 .padding(8)
 
                 switch model.ui.sidebarSection {
-                case .history: history
                 case .collections: collections
-                case .evals: evals
+                case .history, .evals: history
                 }
             }
         }
@@ -94,7 +92,11 @@ struct SidebarView: View {
                             .labelsHidden()
                         }
                         Button {
-                            model.requestRestoreHistory(entry)
+                            if model.historyCompareMode {
+                                model.toggleHistoryCompare(entry.id)
+                            } else {
+                                model.requestRestoreHistory(entry)
+                            }
                         } label: {
                             VStack(alignment: .leading) {
                                 Text("\(entry.providerName) / \(entry.modelId)")
@@ -242,12 +244,21 @@ struct SidebarView: View {
     private var evals: some View {
         VStack {
             HStack {
-                TextField(L10n.string("eval.searchCollectionsAria"), text: $model.evalSearch)
+                TextField(L10n.string("collections.search"), text: $model.evalSearch)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(L10n.string("eval.searchCollectionsAria"))
                 Button(L10n.string("collections.newFolder")) {
                     model.nameDraft = ""
                     model.namePrompt = .newEvalFolder
                 }
+                Button {
+                    model.beginSaveEvalRun()
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                }
+                .disabled(!model.canSaveCurrentEvalRun)
+                .help(L10n.string("eval.saveCurrentRun"))
+                .accessibilityLabel(L10n.string("eval.saveCurrentRun"))
             }
             .padding(.horizontal, 8)
             List {
@@ -610,7 +621,7 @@ private func evalRunSummary(_ record: EvalRunRecord) -> String {
 
 private func httpStatusFilterLabel(_ value: HistoryStatusCodeClassFilter) -> String {
     switch value {
-    case .all: L10n.string("history.anyHttpStatus")
+    case .all: L10n.string("history.anyHttp")
     case .none: L10n.string("history.noStatus")
     case .xx2, .xx3, .xx4, .xx5: value.rawValue
     }

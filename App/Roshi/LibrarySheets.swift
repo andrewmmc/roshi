@@ -7,7 +7,12 @@ struct SaveRequestSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.string("collections.saveRequest")).font(.title2)
-            Text(L10n.string("collections.saveDescription")).foregroundStyle(.secondary)
+            Text(
+                L10n.string(
+                    model.composer.snapshot.activeSavedRequestId == nil
+                        ? "collections.saveDescription" : "collections.editDescription")
+            )
+            .foregroundStyle(.secondary)
             TextField(L10n.string("collections.requestName"), text: $model.saveName)
             Picker(L10n.string("collections.folder"), selection: $model.saveCollectionId) {
                 Text(L10n.string("collections.ungrouped")).tag(Optional<String>.none)
