@@ -52,6 +52,9 @@ struct SettingsView: View {
             .padding(12)
         }
         .padding(.top, 8)
+        .overlay(alignment: .bottom) {
+            ToastBanner(store: model.toasts)
+        }
         .interactiveDismissDisabled(environmentEditorDirty)
         .onAppear { proxyDraft = model.proxy.config }
         .confirmationDialog(
