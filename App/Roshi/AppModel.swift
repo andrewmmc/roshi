@@ -980,7 +980,7 @@ final class AppModel {
         evalResults = Dictionary(uniqueKeysWithValues: runners.map { ($0.id, EvalRunResult(runnerId: $0.id)) })
         evalTask = Task {
             let results = await engine.run(runners: runners, providers: providers, request: prepared) { result in
-                Task { @MainActor in self.evalResults[result.runnerId] = result }
+                await MainActor.run { self.evalResults[result.runnerId] = result }
             }
             for result in results { evalResults[result.runnerId] = result }
             evalRunning = false
@@ -1199,7 +1199,8 @@ final class AppModel {
         }
         evalError = nil
         evalCompareIds = []
-        if lastSavedEvalId == nil { judgeResult = nil }
+        // A finished run keeps its judge scores when the request prompt is copied over, matching the web eval store.
+        if evalExecutionRequest == nil && lastSavedEvalId == nil { judgeResult = nil }
         ui.mainView = .eval
         toasts.show(L10n.string("request.compareToast"))
     }

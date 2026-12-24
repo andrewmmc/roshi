@@ -62,4 +62,27 @@ import Testing
                 MarkdownBlock(kind: .image(url: "https://example.com/a.png"), text: "diagram"),
             ])
     }
+
+    @Test func keepsNestedListIndentAndImagesThatShareALine() {
+        let blocks = markdownBlocks(
+            """
+            - parent
+              - child
+            1. first
+              2. nested
+            """)
+        #expect(
+            blocks == [
+                MarkdownBlock(kind: .unorderedItem, text: "parent"),
+                MarkdownBlock(kind: .unorderedItem, text: "child", indent: 1),
+                MarkdownBlock(kind: .orderedItem(1), text: "first"),
+                MarkdownBlock(kind: .orderedItem(2), text: "nested", indent: 1),
+            ])
+        #expect(
+            markdownInlineSegments("See ![diagram](https://example.com/a.png) here") == [
+                .text("See "),
+                .image(alt: "diagram", url: "https://example.com/a.png"),
+                .text(" here"),
+            ])
+    }
 }

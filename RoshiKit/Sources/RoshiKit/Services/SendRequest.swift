@@ -107,7 +107,7 @@ public struct SendSession {
             let result = try await client.send(
                 SendRequestOptions(provider: provider, request: request, customHeaders: headers)
             ) { chunk in
-                Task { @MainActor in
+                await MainActor.run {
                     responseStore.appendStream(chunk.content)
                 }
             }

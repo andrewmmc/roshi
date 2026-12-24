@@ -295,21 +295,22 @@ struct ResponseView: View {
     private func markdownBlock(_ block: MarkdownBlock) -> some View {
         switch block.kind {
         case .heading(let level):
-            inlineMarkdown(block.text)
+            inlineContent(block.text)
                 .font(headingFont(level))
-                .textSelection(.enabled)
         case .paragraph:
-            inlineMarkdown(block.text).textSelection(.enabled)
+            inlineContent(block.text)
         case .unorderedItem:
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•")
-                inlineMarkdown(block.text).textSelection(.enabled)
+                inlineContent(block.text)
             }
+            .padding(.leading, CGFloat(block.indent) * 16)
         case .orderedItem(let number):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(number).")
-                inlineMarkdown(block.text).textSelection(.enabled)
+                inlineContent(block.text)
             }
+            .padding(.leading, CGFloat(block.indent) * 16)
         case .code:
             Text(block.text)
                 .font(.body.monospaced())
@@ -320,7 +321,7 @@ struct ResponseView: View {
         case .quote:
             HStack(alignment: .top, spacing: 8) {
                 RoundedRectangle(cornerRadius: 1).fill(.secondary).frame(width: 3)
-                inlineMarkdown(block.text).textSelection(.enabled)
+                inlineContent(block.text)
             }
         case .rule:
             Divider()
@@ -339,7 +340,7 @@ struct ResponseView: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Array(markdownTableCells(row).enumerated()), id: \.offset) { _, cell in
-                        inlineMarkdown(cell)
+                        inlineContent(cell)
                             .font(index == 0 ? .body.weight(.semibold) : .body)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -367,6 +368,25 @@ struct ResponseView: View {
             }
             if !alt.isEmpty {
                 Text(alt).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func inlineContent(_ text: String) -> some View {
+        let segments = markdownInlineSegments(text)
+        if segments.count == 1, case .text(let only) = segments[0] {
+            inlineMarkdown(only).textSelection(.enabled)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                    switch segment {
+                    case .text(let value):
+                        inlineMarkdown(value).textSelection(.enabled)
+                    case .image(let alt, let url):
+                        markdownImage(alt: alt, url: url)
+                    }
+                }
             }
         }
     }

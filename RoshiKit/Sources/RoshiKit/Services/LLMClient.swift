@@ -79,7 +79,7 @@ public struct LLMClient: Sendable {
 
     public func send(
         _ options: SendRequestOptions,
-        onStreamChunk: (@Sendable (NormalizedStreamChunk) -> Void)? = nil
+        onStreamChunk: (@Sendable (NormalizedStreamChunk) async -> Void)? = nil
     ) async throws -> SendRequestResult {
         let capabilities = resolveModelCapabilities(options.provider, modelId: options.request.model)
         let compatibility = filterRequestByCapabilities(options.request, capabilities: capabilities)
@@ -171,7 +171,7 @@ public struct LLMClient: Sendable {
     private func streamWithIdleTimeout(
         _ bytes: URLSession.AsyncBytes, adapter: any ProviderAdapter, body: JSONValue, headers: OrderedHeaders,
         responseHeaders: OrderedHeaders, requestUrl: String, started: Date, status: Int, idleTimeout: TimeInterval,
-        onStreamChunk: (@Sendable (NormalizedStreamChunk) -> Void)?
+        onStreamChunk: (@Sendable (NormalizedStreamChunk) async -> Void)?
     ) async throws -> SendRequestResult {
         let clock = StreamIdleClock()
         return try await withThrowingTaskGroup(of: SendRequestResult.self) { group in
@@ -212,7 +212,7 @@ public struct LLMClient: Sendable {
     private func handleStream(
         _ bytes: URLSession.AsyncBytes, adapter: any ProviderAdapter, body: JSONValue, headers: OrderedHeaders,
         responseHeaders: OrderedHeaders, requestUrl: String, started: Date, status: Int,
-        clock: StreamIdleClock, onStreamChunk: (@Sendable (NormalizedStreamChunk) -> Void)?
+        clock: StreamIdleClock, onStreamChunk: (@Sendable (NormalizedStreamChunk) async -> Void)?
     ) async throws -> SendRequestResult {
         var parser = SSEParser()
         var pending = Data()
@@ -227,7 +227,7 @@ public struct LLMClient: Sendable {
         var terminal = false
         var failure: String?
 
-        func consume(_ payloads: [String]) {
+        func consume(_ payloads: [String]) async {
             for data in payloads {
                 clock.touch()
                 if data == "[DONE]" {
@@ -256,7 +256,7 @@ public struct LLMClient: Sendable {
                         terminal = true
                     }
                     if let next = chunk.usage { usage = mergeUsage(usage, next) }
-                    onStreamChunk?(chunk)
+                    await onStreamChunk?(chunk)
                 }
             }
         }
@@ -279,13 +279,13 @@ public struct LLMClient: Sendable {
                 if byte == 0x0A {
                     let text = String(decoding: pending, as: UTF8.self)
                     pending.removeAll(keepingCapacity: true)
-                    consume(parser.push(text))
+                    await consume(parser.push(text))
                     if failure != nil { break }
                 }
             }
             if failure == nil {
-                if !pending.isEmpty { consume(parser.push(String(decoding: pending, as: UTF8.self))) }
-                consume(parser.finish())
+                if !pending.isEmpty { await consume(parser.push(String(decoding: pending, as: UTF8.self))) }
+                await consume(parser.finish())
             }
         } catch is CancellationError {
             if clock.expired {
