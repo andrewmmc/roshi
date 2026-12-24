@@ -254,6 +254,7 @@ struct ProviderEditor: View {
     @State private var chatEndpoint = ""
     @State private var responsesEndpoint = ""
     @State private var headers: [HeaderEntry] = [HeaderEntry()]
+    @State private var modelDrafts: [ProviderModelDraft] = []
     @State private var showAdvanced = false
     @FocusState private var apiKeyFocused: Bool
 
@@ -271,6 +272,29 @@ struct ProviderEditor: View {
             TextField(L10n.string("providers.baseUrl"), text: $baseUrl)
             SecureField(L10n.string("providers.apiKey"), text: $apiKey)
                 .focused($apiKeyFocused)
+            if !provider.isBuiltIn {
+                Text(L10n.string("providers.models")).font(.caption)
+                ForEach(Array(modelDrafts.enumerated()), id: \.element.id) { index, draft in
+                    HStack {
+                        TextField(
+                            L10n.string("providers.modelId", ["index": String(index + 1)]),
+                            text: $modelDrafts[index].modelId)
+                        TextField(L10n.string("providers.displayName"), text: $modelDrafts[index].displayName)
+                        if modelDrafts.count > 1 {
+                            Button(role: .destructive) {
+                                modelDrafts.removeAll { $0.id == draft.id }
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .help(L10n.string("providers.removeModel"))
+                            .accessibilityLabel(L10n.string("providers.removeModel"))
+                        }
+                    }
+                }
+                Button(L10n.string("providers.addModel")) {
+                    modelDrafts.append(ProviderModelDraft())
+                }
+            }
             Button(L10n.string("providers.protocol")) { showAdvanced.toggle() }
             if showAdvanced {
                 if type == .openAICompatible {
@@ -316,6 +340,14 @@ struct ProviderEditor: View {
                             $0.endpoints = ProviderEndpoints(
                                 chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
                             $0.customHeaders = headersToRecord(headers)
+                            if !provider.isBuiltIn {
+                                $0.models = sanitizedManualModels(
+                                    modelDrafts.map {
+                                        ProviderModel(
+                                            id: $0.modelId, name: $0.displayName, displayName: $0.displayName,
+                                            supportsStreaming: true, source: .manual)
+                                    })
+                            }
                         }
                     } catch {
                         model.toasts.show(error.localizedDescription)
@@ -355,12 +387,22 @@ struct ProviderEditor: View {
             chatEndpoint = provider.endpoints.chat
             responsesEndpoint = provider.endpoints.responses ?? ""
             headers = recordToHeaders(provider.customHeaders ?? OrderedHeaders())
+            modelDrafts = provider.models.map {
+                ProviderModelDraft(modelId: $0.id, displayName: $0.displayName)
+            }
+            if modelDrafts.isEmpty { modelDrafts = [ProviderModelDraft()] }
             if model.ui.settingsProviderFocusApiKey { apiKeyFocused = true }
             showAdvanced = revealsAdvancedSettings(provider)
         }
         .frame(minWidth: 560, maxHeight: .infinity, alignment: .top)
         .padding()
     }
+}
+
+private struct ProviderModelDraft: Identifiable {
+    var id = UUID()
+    var modelId = ""
+    var displayName = ""
 }
 
 struct EnvironmentEditor: View {

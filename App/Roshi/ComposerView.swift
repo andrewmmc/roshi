@@ -188,6 +188,24 @@ struct ComposerView: View {
             if let verbosity = capabilities?.params.verbosity {
                 levelPicker("request.verbosity", selection: $composer.snapshot.verbosity, support: verbosity)
             }
+            if let quirks = capabilities?.quirks, !quirks.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.string("request.modelNotes"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(quirks, id: \.self) { quirk in
+                        Text("· \(L10n.string(quirk))").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button(L10n.string("request.resetToDefaults")) {
+                    composer.resetParameters(
+                        capabilities: model.providers.selectedCapabilities,
+                        resetReasoning: model.ui.mainView != .eval)
+                }
+            }
         }
         .font(.callout)
     }

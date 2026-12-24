@@ -118,9 +118,29 @@ import Testing
                 completionTokens: 500_000) == 2)
     }
 
+    @Test func manualModelsDropBlanksAndDuplicates() {
+        let models = sanitizedManualModels([
+            ProviderModel(id: "  llama  ", name: "", displayName: "  ", supportsStreaming: true),
+            ProviderModel(id: "", name: "blank", displayName: "blank", supportsStreaming: true),
+            ProviderModel(id: "llama", name: "dup", displayName: "dup", supportsStreaming: true),
+            ProviderModel(id: "mistral", name: "Mistral", displayName: "Mistral", supportsStreaming: true),
+        ])
+        #expect(models.map(\.id) == ["llama", "mistral"])
+        #expect(models[0].displayName == "llama")
+        #expect(models[0].source == .manual)
+        #expect(models[1].displayName == "Mistral")
+    }
+
     @Test func curlAndMime() {
         let curl = buildCurlCommand(url: "https://x", headers: ["A": "b"], body: ["k": "v"])
         #expect(curl?.contains("curl -X POST 'https://x'") == true)
+        let redactedCurl = rawRequestCurlCommand(
+            url: "https://api.example.com/v1?api_key=secret",
+            headers: ["Authorization": "Bearer secret", "Content-Type": "application/json"],
+            body: ["model": "gpt"])
+        #expect(redactedCurl?.contains("api_key=REDACTED") == true)
+        #expect(redactedCurl?.contains("Bearer secret") == false)
+        #expect(redactedCurl?.contains("Authorization: REDACTED") == true)
         #expect(guessMimeType("photo.PNG") == "image/png")
         #expect(isImageMimeType("image/png"))
         #expect(
