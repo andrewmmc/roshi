@@ -231,7 +231,7 @@ struct SidebarView: View {
                             id: collection.id, searching: !collectionQuery.isEmpty)
                     }
                     .contextMenu {
-                        Button(L10n.string("collections.renameFolder")) {
+                        Button(L10n.string("common.rename")) {
                             model.nameDraft = collection.name
                             model.namePrompt = .renameFolder(collection.id)
                         }
@@ -300,7 +300,7 @@ struct SidebarView: View {
                             id: "eval-\(collection.id)", searching: !evalQuery.isEmpty)
                     }
                     .contextMenu {
-                        Button(L10n.string("eval.renameFolderTitle")) {
+                        Button(L10n.string("eval.rename")) {
                             model.nameDraft = collection.name
                             model.namePrompt = .renameEvalFolder(collection.id)
                         }
@@ -409,7 +409,7 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button(L10n.string("collections.renameRequest")) {
+            Button(L10n.string("common.rename")) {
                 model.nameDraft = saved.name
                 model.namePrompt = .renameRequest(saved.id)
             }
