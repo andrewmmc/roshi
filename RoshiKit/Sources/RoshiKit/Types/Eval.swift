@@ -170,6 +170,8 @@ public enum PreparedEvalRequest: Sendable, Equatable {
 public func prepareEvalSharedRequest(
     _ request: EvalSharedRequest, environment: Environment?
 ) -> PreparedEvalRequest {
+    // An empty prompt is reported before unresolved variables, matching the web eval start order.
+    if request.messages.isEmpty { return .noMessages }
     let interpolated = interpolateComposerFields(
         messages: request.messages, systemPrompt: request.systemPrompt,
         customHeaders: historyEntriesToHeaders(request.customHeaders), environment: environment)

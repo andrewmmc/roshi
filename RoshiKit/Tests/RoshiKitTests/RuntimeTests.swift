@@ -109,6 +109,10 @@ import Testing
             messages: [], systemPrompt: "", temperature: 1, maxTokens: 10, topP: 1, topK: 0, frequencyPenalty: 0,
             presencePenalty: 0, paramEnabled: nil, stream: true, customHeaders: [])
         #expect(prepareEvalSharedRequest(empty, environment: nil) == .noMessages)
+        let emptyWithVariable = EvalSharedRequest(
+            messages: [], systemPrompt: "Be brief about {{topic}}", temperature: 1, maxTokens: 10, topP: 1, topK: 0,
+            frequencyPenalty: 0, presencePenalty: 0, paramEnabled: nil, stream: true, customHeaders: [])
+        #expect(prepareEvalSharedRequest(emptyWithVariable, environment: nil) == .noMessages)
 
         let legacy = """
             {"messages":[],"systemPrompt":"","temperature":1,"maxTokens":10,"topP":1,"topK":0,\
