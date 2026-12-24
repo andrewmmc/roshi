@@ -18,6 +18,7 @@ struct ContentView: View {
                 }
                 if model.ui.mainView == .eval {
                     EvalView(model: model)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     HSplitView {
                         ComposerView(model: model)
