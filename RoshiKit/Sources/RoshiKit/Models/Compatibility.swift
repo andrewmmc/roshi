@@ -31,6 +31,10 @@ private let paramLabels: [FilterableRequestParam: String] = [
     .verbosity: "request.verbosity",
 ]
 
+public func paramDisabledReason(_ support: ParamSupport?) -> String {
+    unsupportedReason(support)
+}
+
 private func unsupportedReason(_ support: ParamSupport?) -> String {
     guard let support else { return L10n.string("request.paramUnsupportedGeneric") }
     switch support {

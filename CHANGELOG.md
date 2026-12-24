@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Environment settings keep an unsaved edit across settings tabs, ask before discarding it, and follow the web card, cancel, and save flow
 - Provider settings keep a new provider unsaved until it is added, reload the form after a reset, and the request menus open add-provider, browse-models, and manage-environments
 - Folder search matches folder names, deleting a saved request clears it from open tabs, eval ratings can be cleared, and a finished eval run can be named and filed before it is kept
+- Request tabs are labeled from the first user prompt, history and saved requests show provider, model, and preview details, and the model market keeps added models that are no longer in the catalog
+- Unsupported composer parameters stay visible with the reason they are disabled, and response chat follows a stream and can copy each message
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

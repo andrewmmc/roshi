@@ -86,9 +86,21 @@ struct SidebarView: View {
                         model.requestRestoreHistory(entry)
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(entry.modelId).font(.headline)
-                            Text(historyListPreview(entry)).lineLimit(2).foregroundStyle(.secondary)
-                            Text(entry.createdAt, style: .relative).font(.caption2)
+                            Text("\(entry.providerName) / \(entry.modelId)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(historyListPreview(entry))
+                                .lineLimit(2)
+                                .foregroundStyle(entry.error == nil ? Color.primary : Color.red)
+                            HStack(spacing: 4) {
+                                Text(formatRelativeTime(entry.createdAt))
+                                if let duration = entry.durationMs {
+                                    Text("·")
+                                    Text(L10n.string("history.duration", ["duration": String(Int(duration))]))
+                                }
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                         }
                     }
                     .buttonStyle(.plain)
@@ -271,26 +283,40 @@ struct SidebarView: View {
     }
 
     private func savedRequestRow(_ saved: SavedRequest) -> some View {
-        Button(saved.name) { model.requestLoadSavedRequest(saved) }
-            .contextMenu {
-                Button(L10n.string("collections.renameRequest")) {
-                    model.nameDraft = saved.name
-                    model.namePrompt = .renameRequest(saved.id)
+        Button {
+            model.requestLoadSavedRequest(saved)
+        } label: {
+            VStack(alignment: .leading) {
+                Text(saved.name)
+                Text("\(saved.providerName) / \(saved.modelId)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(savedRequestPreview(saved))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L10n.string("collections.renameRequest")) {
+                model.nameDraft = saved.name
+                model.namePrompt = .renameRequest(saved.id)
+            }
+            Menu(L10n.string("collections.folder")) {
+                Button(L10n.string("collections.ungrouped")) {
+                    Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
                 }
-                Menu(L10n.string("collections.folder")) {
-                    Button(L10n.string("collections.ungrouped")) {
-                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
+                ForEach(model.collections.collections) { collection in
+                    Button(collection.name) {
+                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
                     }
-                    ForEach(model.collections.collections) { collection in
-                        Button(collection.name) {
-                            Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
-                        }
-                    }
-                }
-                Button(L10n.string("common.delete"), role: .destructive) {
-                    askToDelete(.savedRequest(id: saved.id, name: saved.name))
                 }
             }
+            Button(L10n.string("common.delete"), role: .destructive) {
+                askToDelete(.savedRequest(id: saved.id, name: saved.name))
+            }
+        }
     }
 
     private var evalQuery: String {
@@ -335,7 +361,18 @@ struct SidebarView: View {
         } label: {
             VStack(alignment: .leading) {
                 Text(record.name ?? L10n.string("eval.untitledRun"))
-                Text(record.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+                Text(evalRunSummary(record)).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(formatRelativeTime(record.createdAt))
+                    if let winner = record.judgeResult?.winnerRunnerId,
+                        let label = record.runners.first(where: { $0.id == winner })?.label
+                    {
+                        Text("·")
+                        Text("\(L10n.string("eval.judgeWinner")): \(label)")
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -455,7 +492,7 @@ struct HistoryFiltersSheet: View {
             }
             Picker(L10n.string("history.filterByStatusCode"), selection: $model.historyFilters.statusCodeClass) {
                 ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
-                    Text(value == .all ? L10n.string("history.filter") : value.rawValue).tag(value)
+                    Text(httpStatusFilterLabel(value)).tag(value)
                 }
             }
             Picker(L10n.string("history.dateRange"), selection: $model.historyFilters.dateRange) {
@@ -485,5 +522,19 @@ struct HistoryFiltersSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+    }
+}
+
+private func evalRunSummary(_ record: EvalRunRecord) -> String {
+    let ok = record.results.filter { $0.status == .success }.count
+    let key = record.runners.count == 1 ? "eval.runSummarySingular" : "eval.runSummary"
+    return L10n.string(key, ["runners": String(record.runners.count), "ok": String(ok)])
+}
+
+private func httpStatusFilterLabel(_ value: HistoryStatusCodeClassFilter) -> String {
+    switch value {
+    case .all: L10n.string("history.anyHttpStatus")
+    case .none: L10n.string("history.noStatus")
+    case .xx2, .xx3, .xx4, .xx5: value.rawValue
     }
 }

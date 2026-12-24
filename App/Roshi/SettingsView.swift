@@ -194,12 +194,20 @@ struct SettingsView: View {
                 Spacer()
             }
             HSplitView {
-                List(model.providers.providers) { provider in
-                    Button(provider.name) {
+                List(sortProvidersByName(model.providers.providers)) { provider in
+                    Button {
                         newProvider = nil
                         model.ui.settingsProviderId = provider.id
                         providerFormEpoch += 1
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(provider.name)
+                            Text(providerConfigurationSummary(provider))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
                 .frame(minWidth: 180, maxHeight: .infinity, alignment: .top)
                 if let draft = newProvider {
@@ -311,8 +319,21 @@ struct SettingsView: View {
                     }
                 }
             }
-            if let error = model.catalog.error {
-                Text(error).font(.caption).foregroundStyle(.red)
+            if model.catalog.status == .loading, model.catalog.models.isEmpty, !model.modelMarketAddedOnly {
+                Text(L10n.string("models.loadingCatalog")).font(.caption).foregroundStyle(.secondary)
+            }
+            if model.catalog.status == .error, !model.modelMarketAddedOnly {
+                HStack {
+                    Text(
+                        L10n.string(
+                            "models.loadFailed",
+                            ["error": model.catalog.error.map { ": \($0)" } ?? "."])
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    Spacer()
+                    Button(L10n.string("common.retry")) { Task { await model.refreshCatalog() } }
+                }
             }
             if marketProviders.isEmpty {
                 Text(L10n.string("models.noProvidersConfigured")).foregroundStyle(.secondary)
@@ -322,11 +343,8 @@ struct SettingsView: View {
                     Section {
                         let items = marketModels(for: provider)
                         if items.isEmpty {
-                            Text(
-                                provider.models.isEmpty && !provider.isBuiltIn
-                                    ? L10n.string("models.noModelsDefined") : L10n.string("models.noModelsMatch")
-                            )
-                            .foregroundStyle(.secondary)
+                            Text(marketEmptyLabel(for: provider))
+                                .foregroundStyle(.secondary)
                         }
                         ForEach(items) { item in
                             marketRow(provider: provider, item: item)
@@ -338,6 +356,19 @@ struct SettingsView: View {
                                 Text(L10n.string("providers.custom")).foregroundStyle(.secondary)
                             }
                             Spacer()
+                            Text(
+                                L10n.string(
+                                    "models.addedCount",
+                                    [
+                                        "picked": String(provider.models.count),
+                                        "total": String(
+                                            provider.isBuiltIn
+                                                ? model.catalog.models(forProvider: provider.name).count
+                                                : provider.models.count),
+                                    ])
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                             if !provider.isBuiltIn {
                                 Button(L10n.string("providers.edit")) {
                                     model.ui.openProviderSettings(providerId: provider.id)
@@ -404,12 +435,21 @@ struct SettingsView: View {
     }
 
     private func marketModels(for provider: ProviderConfig) -> [ProviderModel] {
-        let source =
-            provider.isBuiltIn ? model.catalog.models(forProvider: provider.name) : provider.models
-        return filterModelsBySearch(source, query: model.modelMarketSearch)
-            .filter { item in
-                !model.modelMarketAddedOnly || provider.models.contains(where: { $0.id == item.id })
-            }
+        RoshiKit.marketModels(
+            provider: provider, catalog: model.catalog.models(forProvider: provider.name),
+            addedOnly: model.modelMarketAddedOnly, query: model.modelMarketSearch)
+    }
+
+    private func marketEmptyLabel(for provider: ProviderConfig) -> String {
+        if model.modelMarketAddedOnly {
+            return provider.models.isEmpty
+                ? L10n.string("models.noModelsAdded") : L10n.string("models.noAddedModelsMatch")
+        }
+        if provider.isBuiltIn, model.catalog.models(forProvider: provider.name).isEmpty {
+            return L10n.string("models.noCatalogModels")
+        }
+        if !provider.isBuiltIn, provider.models.isEmpty { return L10n.string("models.noModelsDefined") }
+        return L10n.string("models.noModelsMatch")
     }
 
     private var environmentEditorDirty: Bool {
