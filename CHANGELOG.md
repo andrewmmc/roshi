@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Request and eval saves stay disabled until there is something to keep, a finished eval run stays unsaved until it is named, opening Eval no longer copies the request prompt, and history compare clicks only select entries
 - Eval runs can be saved before they start, generated snippets keep environment placeholders and redact query API keys, and HTTP errors show the provider message
 - Node and Python snippets use the provider SDKs, reopening the app clears the last response, and eval controls unlock while the judge is scoring
+- Composer token estimates use the same o200k chat encoding as the web app
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions
