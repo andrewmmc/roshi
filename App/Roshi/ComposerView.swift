@@ -52,29 +52,12 @@ struct ComposerView: View {
                     .help(
                         !evalMode && model.providers.selectedCapabilities?.streaming == false
                             ? L10n.string("request.streamUnsupported") : L10n.string("request.paramInfoStream"))
-                Text(
-                    L10n.string(
-                        "request.tokenEstimate",
-                        [
-                            "count": String(
-                                estimateTokenCount(
-                                    messages: composer.messages,
-                                    systemPrompt: composer.snapshot.systemPrompt
-                                ))
-                        ])
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .help(
-                    L10n.string(
-                        "request.tokenEstimateDetail",
-                        [
-                            "count": String(
-                                estimateTokenCount(
-                                    messages: composer.messages,
-                                    systemPrompt: composer.snapshot.systemPrompt
-                                ))
-                        ]))
+                if tokenEstimate > 0 {
+                    Text(L10n.string("request.tokenEstimate", ["count": String(tokenEstimate)]))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(L10n.string("request.tokenEstimateDetail", ["count": String(tokenEstimate)]))
+                }
                 Spacer()
                 if model.ui.mainView == .eval {
                     if model.evalRunning {
@@ -249,6 +232,10 @@ struct ComposerView: View {
         model.ui.mainView == .eval && composer === model.evalComposer
     }
 
+    private var tokenEstimate: Int {
+        estimateTokenCount(messages: composer.messages, systemPrompt: composer.snapshot.systemPrompt)
+    }
+
     private var parameters: some View {
         let capabilities = evalMode ? nil : model.providers.selectedCapabilities
         return VStack(alignment: .leading, spacing: 6) {
@@ -256,16 +243,18 @@ struct ComposerView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            sectionHeader("request.sampling")
             if showsParam(capabilities?.params.temperature, capabilities: capabilities) {
                 paramRow(
                     "request.temperature", enabled: .temperature, value: $composer.snapshot.temperature,
-                    support: capabilities?.params.temperature, info: "request.paramInfoTemperature")
+                    support: capabilities?.params.temperature, info: "request.paramInfoTemperature",
+                    fallback: 0...2)
                 if paramEditable(capabilities?.params.temperature) {
                     HStack {
                         ForEach(temperaturePresets, id: \.value) { preset in
                             Button(L10n.string(preset.label)) {
                                 composer.setParamEnabled(.temperature, true)
-                                let range = sliderRange(capabilities?.params.temperature)
+                                let range = sliderRange(capabilities?.params.temperature, fallback: 0...2)
                                 composer.snapshot.temperature = min(
                                     range.upperBound, max(range.lowerBound, preset.value))
                             }
@@ -275,6 +264,50 @@ struct ComposerView: View {
                     }
                 }
             }
+            if showsParam(capabilities?.params.topP, capabilities: capabilities) {
+                paramRow(
+                    "request.topP", enabled: .topP, value: $composer.snapshot.topP,
+                    support: capabilities?.params.topP, info: "request.paramInfoTopP", fallback: 0...1)
+            }
+            if showsParam(capabilities?.params.topK, capabilities: capabilities) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Toggle(L10n.string("request.topK"), isOn: enabledBinding(.topK))
+                            .disabled(!topKEditable(capabilities?.params.topK))
+                        TextField("", value: $composer.snapshot.topK, format: .number)
+                            .frame(width: 80)
+                            .help(L10n.string("request.paramInfoTopK"))
+                            .disabled(
+                                !composer.snapshot.paramEnabled.topK
+                                    || !topKEditable(capabilities?.params.topK)
+                            )
+                            .onChange(of: composer.snapshot.topK) { _, value in
+                                let range = topKRange(capabilities?.params.topK)
+                                let clamped = min(range.upperBound, max(range.lowerBound, value))
+                                if clamped != value { composer.snapshot.topK = clamped }
+                            }
+                    }
+                    if !topKEditable(capabilities?.params.topK) {
+                        Text(disabledReason(capabilities?.params.topK))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            sectionHeader("request.penalties")
+            if showsParam(capabilities?.params.frequencyPenalty, capabilities: capabilities) {
+                paramRow(
+                    "request.frequencyPenalty", enabled: .frequencyPenalty,
+                    value: $composer.snapshot.frequencyPenalty, support: capabilities?.params.frequencyPenalty,
+                    info: "request.paramInfoFrequencyPenalty", fallback: 0...2)
+            }
+            if showsParam(capabilities?.params.presencePenalty, capabilities: capabilities) {
+                paramRow(
+                    "request.presencePenalty", enabled: .presencePenalty,
+                    value: $composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty,
+                    info: "request.paramInfoPresencePenalty", fallback: 0...2)
+            }
+            sectionHeader("request.output")
             let maxTokensEditable = maxTokensSupported(capabilities)
             HStack {
                 Toggle(L10n.string("request.maxTokens"), isOn: enabledBinding(.maxTokens))
@@ -294,43 +327,8 @@ struct ComposerView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            if showsParam(capabilities?.params.topP, capabilities: capabilities) {
-                paramRow(
-                    "request.topP", enabled: .topP, value: $composer.snapshot.topP,
-                    support: capabilities?.params.topP, info: "request.paramInfoTopP")
-            }
-            if showsParam(capabilities?.params.topK, capabilities: capabilities) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Toggle(L10n.string("request.topK"), isOn: enabledBinding(.topK))
-                            .disabled(!topKEditable(capabilities?.params.topK))
-                        TextField("", value: $composer.snapshot.topK, format: .number)
-                            .frame(width: 80)
-                            .help(L10n.string("request.paramInfoTopK"))
-                            .disabled(
-                                !composer.snapshot.paramEnabled.topK
-                                    || !topKEditable(capabilities?.params.topK))
-                    }
-                    if !topKEditable(capabilities?.params.topK) {
-                        Text(disabledReason(capabilities?.params.topK))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            if showsParam(capabilities?.params.frequencyPenalty, capabilities: capabilities) {
-                paramRow(
-                    "request.frequencyPenalty", enabled: .frequencyPenalty,
-                    value: $composer.snapshot.frequencyPenalty, support: capabilities?.params.frequencyPenalty,
-                    info: "request.paramInfoFrequencyPenalty")
-            }
-            if showsParam(capabilities?.params.presencePenalty, capabilities: capabilities) {
-                paramRow(
-                    "request.presencePenalty", enabled: .presencePenalty,
-                    value: $composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty,
-                    info: "request.paramInfoPresencePenalty")
-            }
             if !evalMode {
+                sectionHeader("request.advanced")
                 thinkingControls(capabilities: capabilities)
             }
             if !evalMode, let effort = capabilities?.params.effort {
@@ -460,19 +458,32 @@ struct ComposerView: View {
         ]
     }
 
+    private func sectionHeader(_ key: String) -> some View {
+        Text(L10n.string(key))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+
     private func paramRow(
-        _ key: String, enabled: OptionalParamKey, value: Binding<Double>, support: ParamSupport?, info: String
+        _ key: String, enabled: OptionalParamKey, value: Binding<Double>, support: ParamSupport?, info: String,
+        fallback: ClosedRange<Double>
     ) -> some View {
         let editable = paramEditable(support) && composer.snapshot.paramEnabled[enabled]
+        let range = sliderRange(support, fallback: fallback)
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Toggle(L10n.string(key), isOn: enabledBinding(enabled))
                     .disabled(!paramEditable(support))
                     .help(L10n.string(info))
-                Slider(value: value, in: sliderRange(support))
+                Slider(value: value, in: range)
                     .disabled(!editable)
-                Text(value.wrappedValue, format: .number.precision(.fractionLength(2)))
-                    .frame(width: 40)
+                TextField("", value: value, format: .number.precision(.fractionLength(2)))
+                    .frame(width: 56)
+                    .disabled(!editable)
+                    .onChange(of: value.wrappedValue) { _, next in
+                        let clamped = min(range.upperBound, max(range.lowerBound, next))
+                        if clamped != next { value.wrappedValue = clamped }
+                    }
             }
             if !paramEditable(support) {
                 Text(disabledReason(support))
@@ -623,13 +634,22 @@ struct ComposerView: View {
         return true
     }
 
-    private func sliderRange(_ support: ParamSupport?) -> ClosedRange<Double> {
+    private func sliderRange(_ support: ParamSupport?, fallback: ClosedRange<Double>) -> ClosedRange<Double> {
         if case .supported(let min, let max, _, _, _) = support {
-            let lower = min ?? 0
-            let upper = max ?? 2
+            let lower = min ?? fallback.lowerBound
+            let upper = max ?? fallback.upperBound
             return lower...Swift.max(upper, lower)
         }
-        return 0...2
+        return fallback
+    }
+
+    private func topKRange(_ support: ParamSupport?) -> ClosedRange<Int> {
+        if case .supported(let min, let max, _, _, _) = support {
+            let lower = Int(min ?? 0)
+            let upper = Int(max ?? 500)
+            return lower...Swift.max(upper, lower)
+        }
+        return 0...500
     }
 
     private func enabledBinding(_ key: OptionalParamKey) -> Binding<Bool> {

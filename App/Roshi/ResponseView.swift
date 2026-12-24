@@ -338,7 +338,9 @@ struct ResponseView: View {
 
     private var headerList: some View {
         let safeURL = redactUrlQueryParams(model.response.requestUrl) ?? ""
-        let requestHeaders = redactHeaders(model.response.requestHeaders)?.entries ?? []
+        let requestHeaders = (model.response.requestHeaders?.entries ?? []).map {
+            HistoryHeaderEntry(key: $0.key, value: maskHeaderValueForDisplay($0.key, $0.value))
+        }
         let responseHeaders = model.response.responseHeaders?.entries ?? []
         let shownHeaders = headerTab == .request ? requestHeaders : responseHeaders
         return VStack(alignment: .leading, spacing: 8) {

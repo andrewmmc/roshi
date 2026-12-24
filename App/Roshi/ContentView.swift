@@ -95,6 +95,14 @@ struct ContentView: View {
         }
     }
 
+    private var environmentPreviewHasMissingVariables: Bool {
+        let composer = model.workspaceComposer
+        return !buildEnvironmentPreview(
+            messages: composer.messages, systemPrompt: composer.snapshot.systemPrompt,
+            customHeaders: composer.snapshot.customHeaders, environment: model.environments.selectedEnvironment
+        ).missingVariables.isEmpty
+    }
+
     private var toolbar: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -210,6 +218,7 @@ struct ContentView: View {
                     model.environmentPreviewOpen = true
                 } label: {
                     Image(systemName: "eye")
+                        .foregroundStyle(environmentPreviewHasMissingVariables ? Color.orange : Color.primary)
                 }
                 .help(L10n.string("environments.previewTooltip"))
                 .accessibilityLabel(L10n.string("environments.previewTooltip"))

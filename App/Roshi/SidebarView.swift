@@ -20,11 +20,20 @@ struct SidebarView: View {
             if model.ui.mainView == .eval {
                 evals
             } else {
-                Picker("", selection: $model.ui.sidebarSection) {
-                    Text(L10n.string("navigation.history")).tag(SidebarSection.history)
-                    Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
+                HStack {
+                    Picker("", selection: $model.ui.sidebarSection) {
+                        Text(L10n.string("navigation.history")).tag(SidebarSection.history)
+                        Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
+                    }
+                    .pickerStyle(.segmented)
+                    Button {
+                        model.requestNewRequest()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .help(L10n.string("navigation.newRequest"))
+                    .accessibilityLabel(L10n.string("navigation.newRequest"))
                 }
-                .pickerStyle(.segmented)
                 .padding(8)
 
                 switch model.ui.sidebarSection {
@@ -367,11 +376,11 @@ struct SidebarView: View {
             }
             Menu(L10n.string("collections.folder")) {
                 Button(L10n.string("collections.ungrouped")) {
-                    Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
+                    Task { await model.moveSavedRequest(saved.id, to: nil) }
                 }
                 ForEach(model.collections.collections) { collection in
                     Button(collection.name) {
-                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
+                        Task { await model.moveSavedRequest(saved.id, to: collection.id) }
                     }
                 }
             }
@@ -445,11 +454,11 @@ struct SidebarView: View {
             }
             Menu(L10n.string("collections.folder")) {
                 Button(L10n.string("collections.ungrouped")) {
-                    Task { try? await model.evalRuns.moveRun(record.id, to: nil) }
+                    Task { await model.moveEvalRun(record.id, to: nil) }
                 }
                 ForEach(model.evalRuns.collections) { collection in
                     Button(collection.name) {
-                        Task { try? await model.evalRuns.moveRun(record.id, to: collection.id) }
+                        Task { await model.moveEvalRun(record.id, to: collection.id) }
                     }
                 }
             }
@@ -530,13 +539,17 @@ struct SidebarView: View {
             case .collection(let id, _):
                 let deleted = try await model.collections.deleteCollection(id)
                 model.forgetDeletedSavedRequests(deleted, collectionId: id)
+                model.toasts.show(L10n.string("collections.folderDeleted"))
             case .savedRequest(let id, _):
                 try await model.collections.deleteSavedRequest(id)
                 model.forgetDeletedSavedRequests([id])
+                model.toasts.show(L10n.string("collections.requestDeleted"))
             case .evalFolder(let id, _):
                 try await model.evalRuns.deleteCollection(id)
+                model.toasts.show(L10n.string("eval.folderDeletedToast"))
             case .evalRun(let id, _):
                 try await model.evalRuns.remove(id)
+                model.toasts.show(L10n.string("eval.runDeletedToast"))
             case nil:
                 break
             }

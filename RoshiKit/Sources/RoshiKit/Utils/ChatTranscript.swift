@@ -89,6 +89,36 @@ public func maskSecretForDisplay(_ secret: String) -> String {
     return "\(secret.prefix(4))••••••••\(secret.suffix(2))"
 }
 
+/// Mask a header value for the response inspector. Bearer tokens and credential headers keep a short prefix and suffix.
+public func maskHeaderValueForDisplay(_ key: String, _ value: String) -> String {
+    if value.isEmpty { return value }
+    if value.hasPrefix("Bearer ") {
+        let token = String(value.dropFirst(7))
+        return token.isEmpty ? value : "Bearer \(maskSecretForDisplay(token))"
+    }
+    if isSensitiveHeaderName(key) { return maskSecretForDisplay(value) }
+    return value
+}
+
+/// Provider message shown beside an HTTP error, matching the web response pane.
+public func providerErrorDetail(_ rawResponse: JSONValue?) -> String? {
+    guard let rawResponse else { return nil }
+    if let error = rawResponse["error"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !error.isEmpty {
+        return error
+    }
+    if let message = rawResponse["error"]?["message"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !message.isEmpty
+    {
+        return message
+    }
+    if let message = rawResponse["message"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !message.isEmpty
+    {
+        return message
+    }
+    return nil
+}
+
 /// Read-only composer display for provider auth headers. Empty when no API key is set.
 public func maskComposerHeaderValue(_ key: String, _ value: String, apiKey: String?) -> String {
     let lower = key.lowercased()
