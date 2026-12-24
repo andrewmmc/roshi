@@ -190,6 +190,7 @@ struct SettingsView: View {
             do {
                 try await model.proxy.save(proxyDraft)
                 proxyDraft = model.proxy.config
+                model.reloadCatalogSession()
                 proxyError = nil
                 proxySaved = true
             } catch {
@@ -940,12 +941,9 @@ struct ProviderEditor: View {
             chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
         provider.customHeaders = headersToRecord(headers)
         if !provider.isBuiltIn {
-            provider.models = sanitizedManualModels(
-                modelDrafts.map {
-                    ProviderModel(
-                        id: $0.modelId, name: $0.displayName, displayName: $0.displayName,
-                        supportsStreaming: true, source: .manual)
-                })
+            provider.models = preservedCustomModels(
+                drafts: modelDrafts.map { (id: $0.modelId, displayName: $0.displayName) },
+                existing: provider.models)
         }
     }
 }

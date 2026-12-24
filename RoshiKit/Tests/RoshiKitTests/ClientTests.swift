@@ -169,6 +169,16 @@ final class StallingURLProtocol: URLProtocol, @unchecked Sendable {
         #expect(!ProxyConfig.isValidProxyURL("proxy.local:8443"))
         #expect(!ProxyConfig.isValidProxyURL("ftp://proxy.local"))
         #expect(!ProxyConfig.isValidProxyURL("https://"))
+
+        let defaults = ProxyConfig(httpProxy: "http://proxy.local", httpsProxy: "https://secure.proxy")
+        let defaultPorts = defaults.proxyDictionary()
+        #expect(defaultPorts?[kCFNetworkProxiesHTTPPort as String] as? Int == 80)
+        #expect(defaultPorts?[kCFNetworkProxiesHTTPSPort as String] as? Int == 443)
+
+        let authenticated = ProxyConfig(httpsProxy: "https://user:p%40ss@secure.proxy:8443")
+        #expect(authenticated.credential(forProxyHost: "secure.proxy", port: 8443)?.user == "user")
+        #expect(authenticated.credential(forProxyHost: "secure.proxy", port: 8443)?.password == "p@ss")
+        #expect(authenticated.credential(forProxyHost: "other.proxy", port: 8443) == nil)
     }
 
     @Test @MainActor func catalogLoadSurfacesFetchFailures() async {
