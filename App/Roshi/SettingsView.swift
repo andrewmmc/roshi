@@ -5,12 +5,12 @@ struct SettingsView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        TabView {
-            general.tabItem { Text(L10n.string("settings.general")) }
-            proxy.tabItem { Text(L10n.string("settings.proxy")) }
-            providers.tabItem { Text(L10n.string("settings.providers")) }
-            environments.tabItem { Text(L10n.string("settings.environments")) }
-            models.tabItem { Text(L10n.string("settings.models")) }
+        TabView(selection: $model.ui.settingsPage) {
+            general.tabItem { Text(L10n.string("settings.general")) }.tag(SettingsPage.general)
+            proxy.tabItem { Text(L10n.string("settings.proxy")) }.tag(SettingsPage.proxy)
+            providers.tabItem { Text(L10n.string("settings.providers")) }.tag(SettingsPage.providers)
+            environments.tabItem { Text(L10n.string("settings.environments")) }.tag(SettingsPage.environments)
+            models.tabItem { Text(L10n.string("settings.models")) }.tag(SettingsPage.models)
         }
         .padding()
     }
@@ -54,6 +54,7 @@ struct SettingsView: View {
                 let provider = model.providers.providers.first(where: { $0.id == id })
             {
                 ProviderEditor(model: model, provider: provider)
+                    .id(provider.id)
             }
         }
         .toolbar {
@@ -141,18 +142,74 @@ struct ProviderEditor: View {
     @State private var apiKey = ""
     @State private var baseUrl = ""
     @State private var name = ""
+    @State private var type: ProviderType = .openAICompatible
+    @State private var providerProtocol: ProviderProtocol = .openAICompatibleChat
+    @State private var authType: ProviderAuthType = .bearer
+    @State private var headerName = ""
+    @State private var chatEndpoint = ""
+    @State private var responsesEndpoint = ""
+    @State private var headers: [HeaderEntry] = [HeaderEntry()]
+    @State private var showAdvanced = false
+    @FocusState private var apiKeyFocused: Bool
 
     var body: some View {
         Form {
             TextField(L10n.string("common.name"), text: $name)
-            TextField("Base URL", text: $baseUrl)
+            Picker(L10n.string("providers.type"), selection: $type) {
+                Text(L10n.string("providers.typeOpenaiCompatible")).tag(ProviderType.openAICompatible)
+                Text(L10n.string("providers.typeAnthropic")).tag(ProviderType.anthropic)
+                Text(L10n.string("providers.typeGoogleGemini")).tag(ProviderType.googleGemini)
+            }
+            .onChange(of: type) { _, next in
+                providerProtocol = defaultProtocol(for: next, providerName: name)
+            }
+            TextField(L10n.string("providers.baseUrl"), text: $baseUrl)
             SecureField(L10n.string("providers.apiKey"), text: $apiKey)
+                .focused($apiKeyFocused)
+            Button(L10n.string("providers.protocol")) { showAdvanced.toggle() }
+            if showAdvanced {
+                if type == .openAICompatible {
+                    Picker(L10n.string("providers.protocol"), selection: $providerProtocol) {
+                        Text(L10n.string("providers.protocolChatCompletions")).tag(
+                            ProviderProtocol.openAICompatibleChat)
+                        Text(L10n.string("providers.protocolChatCompletionsOpenai")).tag(
+                            ProviderProtocol.openAIChatCompletions)
+                        Text(L10n.string("providers.protocolResponsesApi")).tag(ProviderProtocol.openAIResponses)
+                    }
+                }
+                Picker(L10n.string("providers.authType"), selection: $authType) {
+                    Text(L10n.string("providers.authBearerToken")).tag(ProviderAuthType.bearer)
+                    Text(L10n.string("providers.authApiKeyHeader")).tag(ProviderAuthType.apiKeyHeader)
+                    Text(L10n.string("providers.authQueryParameter")).tag(ProviderAuthType.queryParam)
+                    Text(L10n.string("providers.authNone")).tag(ProviderAuthType.none)
+                }
+                if authType == .apiKeyHeader || authType == .queryParam {
+                    TextField(L10n.string("providers.headerName"), text: $headerName)
+                }
+                TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
+                TextField(L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint)
+                Text(L10n.string("providers.customHeaders")).font(.caption)
+                ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
+                    HStack {
+                        TextField(L10n.string("request.customHeaderName"), text: $headers[index].key)
+                        TextField(L10n.string("request.customHeaderValue"), text: $headers[index].value)
+                    }
+                }
+                Button(L10n.string("request.addHeader")) { headers.append(HeaderEntry()) }
+            }
             Button(L10n.string("common.save")) {
                 Task {
                     try? await model.providers.updateProvider(provider.id) {
                         $0.name = name
+                        $0.type = type
+                        $0.protocol = type == .openAICompatible ? providerProtocol : defaultProtocol(for: type)
                         $0.baseUrl = baseUrl
                         $0.apiKey = apiKey
+                        $0.auth = ProviderAuth(
+                            type: authType, headerName: headerName.isEmpty ? nil : headerName)
+                        $0.endpoints = ProviderEndpoints(
+                            chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
+                        $0.customHeaders = headersToRecord(headers)
                     }
                 }
             }
@@ -170,6 +227,14 @@ struct ProviderEditor: View {
             name = provider.name
             baseUrl = provider.baseUrl
             apiKey = provider.apiKey
+            type = provider.type
+            providerProtocol = resolveProviderProtocol(provider)
+            authType = provider.auth.type
+            headerName = provider.auth.headerName ?? ""
+            chatEndpoint = provider.endpoints.chat
+            responsesEndpoint = provider.endpoints.responses ?? ""
+            headers = recordToHeaders(provider.customHeaders ?? OrderedHeaders())
+            if model.ui.settingsProviderFocusApiKey { apiKeyFocused = true }
         }
         .padding()
     }

@@ -42,6 +42,7 @@ struct EvalView: View {
                             resultCard(runner)
                         }
                     }
+                    evalCompare
                     if let judge = model.judgeResult {
                         if let error = judge.error {
                             Text(error).foregroundStyle(.red)
@@ -72,6 +73,13 @@ struct EvalView: View {
                     .buttonStyle(.bordered)
                     .tint(result?.rating == rating ? .accentColor : .secondary)
                 }
+                Toggle(
+                    L10n.string("eval.compare"),
+                    isOn: Binding(
+                        get: { model.evalCompareIds.contains(runner.id) },
+                        set: { _ in model.toggleEvalCompare(runner.id) })
+                )
+                .toggleStyle(.checkbox)
             }
             if let metrics = result?.metrics {
                 Text(
@@ -86,6 +94,35 @@ struct EvalView: View {
         }
         .padding(8)
         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private var evalCompare: some View {
+        if model.evalCompareIds.count == 2,
+            let first = model.evalRunners.first(where: { $0.id == model.evalCompareIds[0] }),
+            let second = model.evalRunners.first(where: { $0.id == model.evalCompareIds[1] }),
+            let left = model.evalResults[first.id], let right = model.evalResults[second.id]
+        {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(first.label) \(L10n.string("history.vs")) \(second.label)").font(.headline)
+                Text(
+                    L10n.string(
+                        "history.similarity",
+                        ["percent": String(format: "%.1f", jaccardSimilarity(left.content, right.content) * 100)])
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                DiffTextView(segments: diffWords(left.content, right.content))
+            }
+            .padding(.top, 8)
+        } else {
+            Text(
+                model.evalCompareIds.isEmpty
+                    ? L10n.string("eval.selectTwoResults") : L10n.string("eval.selectOneMoreResult")
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
     }
 
     private var judgeModelBinding: Binding<String> {

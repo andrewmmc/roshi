@@ -11,6 +11,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 toolbar
                 Divider()
+                FirstRunChecklist(model: model)
                 if model.ui.mainView == .eval {
                     EvalView(model: model)
                 } else {
@@ -25,7 +26,19 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.ui.settingsOpen) {
             SettingsView(model: model)
-                .frame(minWidth: 680, minHeight: 480)
+                .frame(minWidth: 820, minHeight: 560)
+        }
+        .sheet(isPresented: $model.ui.commandPaletteOpen) {
+            CommandPaletteView(model: model)
+        }
+        .sheet(isPresented: $model.ui.shortcutsOpen) {
+            ShortcutsDialog(model: model)
+        }
+        .sheet(isPresented: $model.ui.aboutOpen) {
+            AboutDialog(model: model)
+        }
+        .sheet(isPresented: $model.historyFiltersOpen) {
+            HistoryFiltersSheet(model: model)
         }
         .alert(L10n.string("collections.saveRequest"), isPresented: $model.showSaveDialog) {
             TextField(L10n.string("common.name"), text: $model.saveName)

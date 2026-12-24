@@ -26,6 +26,29 @@ struct ComposerView: View {
 
             HStack {
                 Toggle(L10n.string("request.stream"), isOn: $model.composer.snapshot.stream)
+                Text(
+                    L10n.string(
+                        "request.tokenEstimate",
+                        [
+                            "count": String(
+                                estimateTokenCount(
+                                    messages: model.composer.messages,
+                                    systemPrompt: model.composer.snapshot.systemPrompt
+                                ))
+                        ])
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help(
+                    L10n.string(
+                        "request.tokenEstimateDetail",
+                        [
+                            "count": String(
+                                estimateTokenCount(
+                                    messages: model.composer.messages,
+                                    systemPrompt: model.composer.snapshot.systemPrompt
+                                ))
+                        ]))
                 Spacer()
                 if model.response.isLoading {
                     Button(L10n.string("common.cancel")) { model.cancelSend() }

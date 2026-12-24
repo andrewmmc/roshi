@@ -130,7 +130,7 @@ public enum L10n {
     }
 
     private static func loadCatalog(_ language: AppLanguage) -> [String: String] {
-        guard let url = Bundle.module.url(forResource: "Localizable", withExtension: "xcstrings"),
+        guard let url = catalogURL(),
             let data = try? Data(contentsOf: url),
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let strings = root["strings"] as? [String: Any]
@@ -148,5 +148,17 @@ public enum L10n {
             result[key] = value
         }
         return result
+    }
+
+    private static func catalogURL() -> URL? {
+        if let url = Bundle.module.url(forResource: "Localizable", withExtension: "xcstrings") { return url }
+        let roots = [Bundle.module.resourceURL, Bundle.module.bundleURL].compactMap { $0 }
+        for root in roots {
+            for relative in ["Localizable.xcstrings", "Contents/Resources/Localizable.xcstrings"] {
+                let url = root.appendingPathComponent(relative)
+                if FileManager.default.fileExists(atPath: url.path) { return url }
+            }
+        }
+        return nil
     }
 }

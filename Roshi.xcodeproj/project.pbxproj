@@ -8,26 +8,34 @@
 
 /* Begin PBXBuildFile section */
 		0470B5EAEAC4DFB2D4963CDB /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB4E0DDCC100DA89310F40AB /* ContentView.swift */; };
+		1C2D64B75A0381AFDAB68DCC /* DiffViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E0B2015D52B24F34A3A69F /* DiffViews.swift */; };
 		35D22C1ACAB17F9F3D0751CE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AC62FABBC575AFB5AC9A0197 /* Assets.xcassets */; };
 		3CD859BBE748F3482AB3FC22 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6BC2422FC4636EEA27D461B /* AppModel.swift */; };
+		3FA87AEF749B15B1F40E2924 /* CommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695F8D31497AF7E8CFCB13DC /* CommandPaletteView.swift */; };
 		45983623100BB15C208999AB /* RoshiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1C091281C816EDEC5185EF /* RoshiApp.swift */; };
 		578CE4B290389DC25A7071B7 /* ResponseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 457419E3210D0B6BE8252A72 /* ResponseView.swift */; };
 		7E0AE69355588EA8B68447B3 /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31423920C5687167BEBD4CE /* ComposerView.swift */; };
 		B4CBBAC57549222B59D6FEA9 /* EvalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF9155DAFCC5E97598321FF /* EvalView.swift */; };
 		BCBCCC3473FC597EA81ABD37 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C3F436E46259345805861D /* SidebarView.swift */; };
 		C81333E38AC6C6B3877D6E97 /* RoshiKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0C3116CC2F0106FBC956BCC1 /* RoshiKit */; };
+		D6B7910CA38D67784244ABFE /* FirstRunChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F4A4B645A157FD17F9A8742 /* FirstRunChecklist.swift */; };
 		D788AF63637D99C84C4C45E7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06B91CBD44FEA9E3317323E /* SettingsView.swift */; };
+		F69AD1BF859BAC170546BA90 /* PaletteCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29BD471DF12228F66A5F7BF /* PaletteCommands.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		3323FF8BED500E73A0B884BC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		37C3F436E46259345805861D /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
 		457419E3210D0B6BE8252A72 /* ResponseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponseView.swift; sourceTree = "<group>"; };
+		695F8D31497AF7E8CFCB13DC /* CommandPaletteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPaletteView.swift; sourceTree = "<group>"; };
 		77317F828B4B4BD531C640B4 /* Roshi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Roshi.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7B1C091281C816EDEC5185EF /* RoshiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoshiApp.swift; sourceTree = "<group>"; };
 		8BD992C0FA4031DA26C0BE46 /* RoshiKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RoshiKit; path = RoshiKit; sourceTree = SOURCE_ROOT; };
+		8F4A4B645A157FD17F9A8742 /* FirstRunChecklist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunChecklist.swift; sourceTree = "<group>"; };
+		90E0B2015D52B24F34A3A69F /* DiffViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffViews.swift; sourceTree = "<group>"; };
 		9836659AFA5E0D52109D2144 /* Roshi.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Roshi.entitlements; sourceTree = "<group>"; };
 		AC62FABBC575AFB5AC9A0197 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C29BD471DF12228F66A5F7BF /* PaletteCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteCommands.swift; sourceTree = "<group>"; };
 		C6BC2422FC4636EEA27D461B /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		D06B91CBD44FEA9E3317323E /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
@@ -69,10 +77,14 @@
 			children = (
 				F3E0E417B498863D5EBAD0C2 /* Resources */,
 				C6BC2422FC4636EEA27D461B /* AppModel.swift */,
+				695F8D31497AF7E8CFCB13DC /* CommandPaletteView.swift */,
 				F31423920C5687167BEBD4CE /* ComposerView.swift */,
 				FB4E0DDCC100DA89310F40AB /* ContentView.swift */,
+				90E0B2015D52B24F34A3A69F /* DiffViews.swift */,
 				EFF9155DAFCC5E97598321FF /* EvalView.swift */,
+				8F4A4B645A157FD17F9A8742 /* FirstRunChecklist.swift */,
 				3323FF8BED500E73A0B884BC /* Info.plist */,
+				C29BD471DF12228F66A5F7BF /* PaletteCommands.swift */,
 				457419E3210D0B6BE8252A72 /* ResponseView.swift */,
 				9836659AFA5E0D52109D2144 /* Roshi.entitlements */,
 				7B1C091281C816EDEC5185EF /* RoshiApp.swift */,
@@ -193,9 +205,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				3CD859BBE748F3482AB3FC22 /* AppModel.swift in Sources */,
+				3FA87AEF749B15B1F40E2924 /* CommandPaletteView.swift in Sources */,
 				7E0AE69355588EA8B68447B3 /* ComposerView.swift in Sources */,
 				0470B5EAEAC4DFB2D4963CDB /* ContentView.swift in Sources */,
+				1C2D64B75A0381AFDAB68DCC /* DiffViews.swift in Sources */,
 				B4CBBAC57549222B59D6FEA9 /* EvalView.swift in Sources */,
+				D6B7910CA38D67784244ABFE /* FirstRunChecklist.swift in Sources */,
+				F69AD1BF859BAC170546BA90 /* PaletteCommands.swift in Sources */,
 				578CE4B290389DC25A7071B7 /* ResponseView.swift in Sources */,
 				45983623100BB15C208999AB /* RoshiApp.swift in Sources */,
 				D788AF63637D99C84C4C45E7 /* SettingsView.swift in Sources */,

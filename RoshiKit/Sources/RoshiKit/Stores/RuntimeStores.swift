@@ -293,6 +293,18 @@ public final class TabStore {
         if activeTabId == id { activeTabId = tabs[min(index, tabs.count - 1)].id }
     }
 
+    @discardableResult
+    public func duplicateActive() -> RequestTab? {
+        guard let tab = activeTab else { return nil }
+        return addTab(composer: tab.composer, selection: tab.selection)
+    }
+
+    public func selectAdjacent(_ delta: Int) {
+        guard let index = tabs.firstIndex(where: { $0.id == activeTabId }), !tabs.isEmpty else { return }
+        let next = (index + delta + tabs.count) % tabs.count
+        activeTabId = tabs[next].id
+    }
+
     public func updateActive(composer: ComposerSnapshot, selection: RequestSelection, label: String?) {
         guard let index = tabs.firstIndex(where: { $0.id == activeTabId }) else { return }
         tabs[index].composer = composer

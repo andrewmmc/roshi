@@ -144,6 +144,29 @@ import Testing
         #expect(file.contents.contains("REDACTED"))
     }
 
+    @Test func firstRunSetupTracksApiKeyAndModels() {
+        let bare = ProviderConfig(
+            id: "p", name: "OpenAI", type: .openAICompatible, baseUrl: "", auth: ProviderAuth(type: .bearer),
+            apiKey: "  ", endpoints: ProviderEndpoints(chat: ""))
+        #expect(isFirstRunSetupIncomplete([bare]))
+        var ready = bare
+        ready.apiKey = "sk"
+        ready.models = [ProviderModel(id: "gpt", name: "gpt", displayName: "GPT")]
+        #expect(!isFirstRunSetupIncomplete([ready]))
+        #expect(hasConfiguredApiKey([ready]))
+        #expect(hasPickedModel([ready]))
+    }
+
+    @Test func historyPromptIncludesSystemAndRoles() {
+        let entry = HistoryEntry(
+            id: "h", providerId: "p", providerName: "OpenAI", modelId: "gpt",
+            request: NormalizedRequest(
+                messages: [NormalizedMessage(role: .user, content: "Hi")], model: "gpt", stream: false,
+                systemPrompt: "Be brief"),
+            rawRequest: [:], createdAt: Date(timeIntervalSince1970: 0))
+        #expect(formatHistoryPrompt(entry) == "[system]\nBe brief\n\n[user]\nHi")
+    }
+
     @Test func tokenEstimateIsPositiveForText() {
         let count = estimateTokenCount(
             messages: [NormalizedMessage(role: .user, content: "Hello world")], systemPrompt: "")

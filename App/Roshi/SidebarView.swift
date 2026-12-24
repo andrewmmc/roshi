@@ -25,26 +25,38 @@ struct SidebarView: View {
 
     private var history: some View {
         VStack {
-            TextField(L10n.string("history.search"), text: $model.historyFilters.searchQuery)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, 8)
-            Picker(L10n.string("history.filter"), selection: $model.historyFilters.status) {
-                Text(L10n.string("history.filter")).tag(HistoryStatusFilter.all)
-                Text(L10n.string("response.complete")).tag(HistoryStatusFilter.success)
-                Text(L10n.string("response.error")).tag(HistoryStatusFilter.error)
+            HistorySearchField(model: model)
+            HStack {
+                Picker(L10n.string("history.filter"), selection: $model.historyFilters.status) {
+                    Text(L10n.string("history.filter")).tag(HistoryStatusFilter.all)
+                    Text(L10n.string("response.complete")).tag(HistoryStatusFilter.success)
+                    Text(L10n.string("response.error")).tag(HistoryStatusFilter.error)
+                }
+                Button(L10n.string("history.filtersTitle")) { model.historyFiltersOpen = true }
             }
             .padding(.horizontal, 8)
             List(filterHistoryEntries(model.history.entries, filters: model.historyFilters)) { entry in
-                Button {
-                    model.restoreHistory(entry)
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(entry.modelId).font(.headline)
-                        Text(historyPrompt(entry)).lineLimit(2).foregroundStyle(.secondary)
-                        Text(entry.createdAt, style: .relative).font(.caption2)
+                HStack(alignment: .top) {
+                    if model.historyCompareMode {
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { model.historyCompareIds.contains(entry.id) },
+                                set: { _ in model.toggleHistoryCompare(entry.id) })
+                        )
+                        .labelsHidden()
                     }
+                    Button {
+                        model.restoreHistory(entry)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(entry.modelId).font(.headline)
+                            Text(historyPrompt(entry)).lineLimit(2).foregroundStyle(.secondary)
+                            Text(entry.createdAt, style: .relative).font(.caption2)
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
                 .contextMenu {
                     Button(L10n.string("history.exportAsJson")) {
                         if let file = try? historyEntryExportFile(entry, providers: model.providers.providers) {
@@ -56,7 +68,20 @@ struct SidebarView: View {
                     }
                 }
             }
+            if model.historyCompareMode, model.historyCompareIds.count == 2,
+                let first = model.history.entries.first(where: { $0.id == model.historyCompareIds[0] }),
+                let second = model.history.entries.first(where: { $0.id == model.historyCompareIds[1] })
+            {
+                historyCompare(first, second)
+            }
             HStack {
+                Button(
+                    model.historyCompareMode
+                        ? L10n.string("history.exitPromptCompare") : L10n.string("history.comparePromptDiffs")
+                ) {
+                    model.historyCompareMode.toggle()
+                    if !model.historyCompareMode { model.historyCompareIds = [] }
+                }
                 Button(L10n.string("history.export")) {
                     if let file = try? historyExportFile(model.history.entries, providers: model.providers.providers) {
                         model.export(file)
@@ -68,6 +93,31 @@ struct SidebarView: View {
             }
             .padding(8)
         }
+    }
+
+    private func historyCompare(_ first: HistoryEntry, _ second: HistoryEntry) -> some View {
+        let promptA = formatHistoryPrompt(first)
+        let promptB = formatHistoryPrompt(second)
+        let similarity = jaccardSimilarity(promptA, promptB)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(
+                    "\(first.providerName) / \(first.modelId) \(L10n.string("history.vs")) \(second.providerName) / \(second.modelId)"
+                )
+                .font(.caption)
+                .lineLimit(1)
+                Spacer()
+                Text(L10n.string("history.similarity", ["percent": String(format: "%.1f", similarity * 100)]))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text(L10n.string("history.promptDiff")).font(.caption2).foregroundStyle(.secondary)
+            ScrollView {
+                DiffTextView(segments: diffWords(promptA, promptB))
+            }
+            .frame(maxHeight: 160)
+        }
+        .padding(8)
     }
 
     private var collections: some View {
@@ -102,10 +152,15 @@ struct SidebarView: View {
 
     private var evals: some View {
         List(model.evalRuns.records) { record in
-            VStack(alignment: .leading) {
-                Text(record.name ?? L10n.string("eval.untitledRun"))
-                Text(record.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+            Button {
+                model.loadEvalRun(record)
+            } label: {
+                VStack(alignment: .leading) {
+                    Text(record.name ?? L10n.string("eval.untitledRun"))
+                    Text(record.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+                }
             }
+            .buttonStyle(.plain)
             .contextMenu {
                 Button(L10n.string("eval.exportRunJson")) {
                     if let file = try? evalRunJSONExportFile(record, providers: model.providers.providers) {
@@ -127,4 +182,71 @@ struct SidebarView: View {
 
 func historyPrompt(_ entry: HistoryEntry) -> String {
     entry.request.messages.first { $0.role == .user }?.content ?? entry.modelId
+}
+
+struct HistorySearchField: View {
+    @Bindable var model: AppModel
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(L10n.string("history.search"), text: $model.historyFilters.searchQuery)
+            .textFieldStyle(.roundedBorder)
+            .padding(.horizontal, 8)
+            .focused($focused)
+            .onChange(of: model.ui.historySearchFocusGen) { _, _ in focused = true }
+    }
+}
+
+struct HistoryFiltersSheet: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.string("history.filtersTitle")).font(.title2)
+            Text(L10n.string("history.filtersDescription")).foregroundStyle(.secondary)
+            Picker(L10n.string("history.filterByProvider"), selection: $model.historyFilters.providerId) {
+                Text(L10n.string("history.allProviders")).tag("all")
+                ForEach(buildHistoryProviderOptions(model.history.entries)) { option in
+                    Text(option.name).tag(option.id)
+                }
+            }
+            Picker(L10n.string("history.filterByModel"), selection: $model.historyFilters.modelId) {
+                Text(L10n.string("history.allModels")).tag("all")
+                ForEach(buildHistoryModelOptions(model.history.entries), id: \.self) { modelId in
+                    Text(modelId).tag(modelId)
+                }
+            }
+            Picker(L10n.string("history.filterByStatusCode"), selection: $model.historyFilters.statusCodeClass) {
+                ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
+                    Text(value == .all ? L10n.string("history.filter") : value.rawValue).tag(value)
+                }
+            }
+            Picker(L10n.string("history.dateRange"), selection: $model.historyFilters.dateRange) {
+                Text(L10n.string("history.dateAnyTime")).tag(HistoryDateRangeFilter.all)
+                Text(L10n.string("history.dateToday")).tag(HistoryDateRangeFilter.today)
+                Text(L10n.string("history.dateLast7Days")).tag(HistoryDateRangeFilter.last7Days)
+                Text(L10n.string("history.dateLast30Days")).tag(HistoryDateRangeFilter.last30Days)
+            }
+            Picker(L10n.string("history.filterByFolder"), selection: $model.historyFilters.collectionId) {
+                Text(L10n.string("history.allFolders")).tag("all")
+                ForEach(model.collections.collections) { collection in
+                    Text(collection.name).tag(collection.id)
+                }
+            }
+            Picker(L10n.string("history.filterBySavedRequest"), selection: $model.historyFilters.savedRequestId) {
+                Text(L10n.string("history.allRequests")).tag("all")
+                ForEach(model.collections.savedRequests) { saved in
+                    Text(saved.name).tag(saved.id)
+                }
+            }
+            HStack {
+                Button(L10n.string("history.clearAllFilters")) { model.historyFilters = .default }
+                Spacer()
+                Button(L10n.string("common.close")) { model.historyFiltersOpen = false }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
 }

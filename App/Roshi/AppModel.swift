@@ -33,6 +33,10 @@ final class AppModel {
     var evalRunning = false
     var saveName = ""
     var showSaveDialog = false
+    var historyCompareMode = false
+    var historyCompareIds: [String] = []
+    var historyFiltersOpen = false
+    var evalCompareIds: [String] = []
 
     private var sendTask: Task<Void, Never>?
     private var evalTask: Task<Void, Never>?
@@ -121,6 +125,118 @@ final class AppModel {
             composer.apply(tab.composer)
             restoreSelection(tab.selection)
         }
+    }
+
+    func closeActiveTab() {
+        guard let id = tabs.activeTab?.id else { return }
+        closeTab(id)
+    }
+
+    func duplicateTab() {
+        persistActiveTab()
+        guard tabs.duplicateActive() != nil else {
+            toasts.show(L10n.string("navigation.cmdTabLimit", ["count": String(maxRequestTabs)]))
+            return
+        }
+        if let tab = tabs.activeTab {
+            composer.apply(tab.composer)
+            restoreSelection(tab.selection)
+        }
+        response.reset()
+    }
+
+    func selectAdjacentTab(_ delta: Int) {
+        persistActiveTab()
+        tabs.selectAdjacent(delta)
+        if let tab = tabs.activeTab {
+            composer.apply(tab.composer)
+            restoreSelection(tab.selection)
+        }
+        response.reset()
+    }
+
+    func insertSamplePrompt() {
+        let sample = L10n.string("onboarding.samplePrompt")
+        if let index = composer.messages.firstIndex(where: { $0.role == .user }) {
+            var message = composer.messages[index]
+            message.content = sample
+            composer.updateMessage(at: index, message)
+        } else {
+            composer.addMessage(NormalizedMessage(role: .user, content: sample))
+        }
+    }
+
+    func copyActiveResponse() {
+        let text: String
+        if ui.mainView == .eval {
+            text = evalRunners.compactMap {
+                evalResults[$0.id]?.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        } else {
+            let streamed = response.streamingContent.trimmingCharacters(in: .whitespacesAndNewlines)
+            text = streamed.isEmpty ? (response.response?.content ?? "") : streamed
+        }
+        guard !text.isEmpty else {
+            toasts.show(L10n.string("navigation.cmdNoResponseToCopy"))
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        toasts.show(L10n.string("common.copiedToClipboard"))
+    }
+
+    func toggleTheme() {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        theme.toggle(currentlyDark: dark)
+    }
+
+    func exportCurrentRequest() {
+        let data = CurrentRequestExport(
+            sentRequest: response.sentRequest, response: response.response, rawRequest: response.rawRequest,
+            rawResponse: response.rawResponse, requestUrl: response.requestUrl, requestHeaders: response.requestHeaders,
+            responseHeaders: response.responseHeaders, error: response.error,
+            durationMs: response.durationMs.map(Double.init), statusCode: response.statusCode)
+        if let file = try? currentRequestExportFile(data, providers: providers.providers) { export(file) }
+    }
+
+    func toggleHistoryCompare(_ id: String) {
+        if let index = historyCompareIds.firstIndex(of: id) {
+            historyCompareIds.remove(at: index)
+        } else if historyCompareIds.count < 2 {
+            historyCompareIds.append(id)
+        } else {
+            historyCompareIds = [historyCompareIds[1], id]
+        }
+    }
+
+    func toggleEvalCompare(_ id: String) {
+        if let index = evalCompareIds.firstIndex(of: id) {
+            evalCompareIds.remove(at: index)
+        } else if evalCompareIds.count < 2 {
+            evalCompareIds.append(id)
+        } else {
+            evalCompareIds = [evalCompareIds[1], id]
+        }
+    }
+
+    func loadEvalRun(_ record: EvalRunRecord) {
+        let request = record.request
+        composer.loadFromHistory(
+            messages: request.messages, systemPrompt: request.systemPrompt, temperature: request.temperature,
+            maxTokens: request.maxTokens, topP: request.topP, topK: request.topK,
+            frequencyPenalty: request.frequencyPenalty, presencePenalty: request.presencePenalty,
+            paramEnabled: request.paramEnabled ?? PartialParamEnabledState(), stream: request.stream,
+            thinkingEnabled: composer.snapshot.thinkingEnabled,
+            thinkingBudgetTokens: composer.snapshot.thinkingBudgetTokens, effort: composer.snapshot.effort,
+            reasoningMode: composer.snapshot.reasoningMode, verbosity: composer.snapshot.verbosity,
+            customHeaders: request.customHeaders)
+        evalRunners = record.runners
+        evalResults = Dictionary(uniqueKeysWithValues: record.results.map { ($0.runnerId, $0) })
+        judgeConfig = record.judgeConfig
+        judgeResult = record.judgeResult
+        evalCompareIds = []
+        ui.mainView = .eval
     }
 
     func persistActiveTab() {

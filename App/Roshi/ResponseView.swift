@@ -7,13 +7,17 @@ struct ResponseView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("", selection: $model.responseTab) {
-                Text(L10n.string("response.chat")).tag(ResponseTab.chat)
-                Text(L10n.string("response.body")).tag(ResponseTab.raw)
-                Text(L10n.string("response.headers")).tag(ResponseTab.headers)
-                Text(L10n.string("response.code")).tag(ResponseTab.code)
+            HStack {
+                Picker("", selection: $model.responseTab) {
+                    Text(L10n.string("response.chat")).tag(ResponseTab.chat)
+                    Text(L10n.string("response.body")).tag(ResponseTab.raw)
+                    Text(L10n.string("response.headers")).tag(ResponseTab.headers)
+                    Text(L10n.string("response.code")).tag(ResponseTab.code)
+                }
+                .pickerStyle(.segmented)
+                Button(L10n.string("common.copyToClipboard")) { model.copyActiveResponse() }
+                Button(L10n.string("response.exportRequestResponse")) { model.exportCurrentRequest() }
             }
-            .pickerStyle(.segmented)
 
             if let error = model.response.error {
                 Text(error).foregroundStyle(.red)
@@ -68,13 +72,9 @@ struct ResponseView: View {
         ScrollView {
             VStack(alignment: .leading) {
                 Text(L10n.string("response.request")).font(.headline)
-                Text(model.response.rawRequest?.prettyPrinted() ?? "—")
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
+                JsonHighlightView(json: model.response.rawRequest?.prettyPrinted() ?? "—")
                 Text(L10n.string("response.response")).font(.headline)
-                Text(model.response.rawResponse?.prettyPrinted() ?? "—")
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
+                JsonHighlightView(json: model.response.rawResponse?.prettyPrinted() ?? "—")
             }
         }
     }
