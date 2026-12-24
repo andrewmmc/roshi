@@ -78,14 +78,14 @@ struct ComposerView: View {
                 Spacer()
                 if model.ui.mainView == .eval {
                     if model.evalRunning {
-                        Button(L10n.string("common.cancel")) { model.cancelEval() }
+                        Button(L10n.string("eval.stopAll")) { model.cancelEval() }
                     }
                     Button(L10n.string("eval.runEval")) { model.runEval() }
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(model.evalRunning || model.evalRunners.isEmpty)
                 } else {
                     if model.response.isLoading {
-                        Button(L10n.string("common.cancel")) { model.cancelSend() }
+                        Button(L10n.string("request.stop")) { model.cancelSend() }
                     }
                     Button(L10n.string("request.send")) { model.send() }
                         .keyboardShortcut(.return, modifiers: .command)
@@ -252,6 +252,10 @@ struct ComposerView: View {
     private var parameters: some View {
         let capabilities = evalMode ? nil : model.providers.selectedCapabilities
         return VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.string("request.paramsIntro"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if showsParam(capabilities?.params.temperature, capabilities: capabilities) {
                 paramRow(
                     "request.temperature", enabled: .temperature, value: $composer.snapshot.temperature,
@@ -299,15 +303,15 @@ struct ComposerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Toggle(L10n.string("request.topK"), isOn: enabledBinding(.topK))
-                            .disabled(!paramEditable(capabilities?.params.topK))
+                            .disabled(!topKEditable(capabilities?.params.topK))
                         TextField("", value: $composer.snapshot.topK, format: .number)
                             .frame(width: 80)
                             .help(L10n.string("request.paramInfoTopK"))
                             .disabled(
                                 !composer.snapshot.paramEnabled.topK
-                                    || !paramEditable(capabilities?.params.topK))
+                                    || !topKEditable(capabilities?.params.topK))
                     }
-                    if !paramEditable(capabilities?.params.topK) {
+                    if !topKEditable(capabilities?.params.topK) {
                         Text(disabledReason(capabilities?.params.topK))
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -599,6 +603,12 @@ struct ComposerView: View {
         let resolved = resolvedSupport(support)
         if resolved == nil { return L10n.string("request.paramNotSupported") }
         return paramDisabledReason(resolved)
+    }
+
+    private func topKEditable(_ support: ParamSupport?) -> Bool {
+        if evalMode { return true }
+        guard model.providers.selectedCapabilities != nil else { return false }
+        return paramEditable(support)
     }
 
     private func paramEditable(_ support: ParamSupport?) -> Bool {

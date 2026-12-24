@@ -16,9 +16,11 @@ import Testing
     @Test func themePersistsInDefaults() throws {
         let defaults = try #require(UserDefaults(suiteName: "roshi-theme-\(makeID())"))
         let store = ThemeStore(defaults: defaults)
-        #expect(store.theme == .system)
+        #expect(store.theme == .light)
         store.toggle(currentlyDark: false)
         #expect(ThemeStore(defaults: defaults).theme == .dark)
+        defaults.set(ThemePreference.system.rawValue, forKey: ThemeStore.storageKey)
+        #expect(ThemeStore(defaults: defaults).theme == .light)
     }
 
     @Test func historyIsNewestFirstAndPersists() async throws {

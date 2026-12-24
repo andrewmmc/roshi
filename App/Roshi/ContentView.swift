@@ -83,9 +83,6 @@ struct ContentView: View {
             }
         }
         .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
-        .onChange(of: model.ui.mainView) { _, view in
-            if view == .eval { model.prepareEvalWorkspace() }
-        }
         .task { claimCloseTabShortcut() }
         .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
         .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
@@ -144,8 +141,14 @@ struct ContentView: View {
                     Spacer(minLength: 0)
                 }
 
-                Button(L10n.string("common.save")) { model.beginSaveRequest() }
-                    .layoutPriority(1)
+                Button(
+                    L10n.string(
+                        model.ui.mainView == .eval ? "eval.saveCurrentRun" : "collections.saveCurrentRequest")
+                ) {
+                    if model.ui.mainView == .eval { model.beginSaveEvalRun() } else { model.beginSaveRequest() }
+                }
+                .disabled(model.ui.mainView == .eval ? !model.canSaveCurrentEvalRun : !model.canSaveCurrentRequest)
+                .layoutPriority(1)
                 Button {
                     model.ui.settingsOpen = true
                 } label: {

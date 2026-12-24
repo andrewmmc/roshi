@@ -60,10 +60,12 @@ public final class ThemeStore {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        theme = defaults.string(forKey: Self.storageKey).flatMap(ThemePreference.init(rawValue:)) ?? .system
+        let stored = defaults.string(forKey: Self.storageKey).flatMap(ThemePreference.init(rawValue:))
+        theme = stored == .dark ? .dark : .light
     }
 
     public func setTheme(_ theme: ThemePreference) {
+        let theme = theme == .dark ? ThemePreference.dark : .light
         self.theme = theme
         defaults.set(theme.rawValue, forKey: Self.storageKey)
     }

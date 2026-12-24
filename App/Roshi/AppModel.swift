@@ -55,6 +55,7 @@ final class AppModel {
     var namePrompt: NamePrompt?
     var nameDraft = ""
     var lastSavedEvalId: String?
+    var pendingEvalRecord: EvalRunRecord?
     var showEvalSaveDialog = false
     var evalSaveName = ""
     var evalSaveCollectionId: String?
@@ -229,6 +230,7 @@ final class AppModel {
             evalError = nil
             evalCompareIds = []
             lastSavedEvalId = nil
+            pendingEvalRecord = nil
             return
         }
         composer.reset()
@@ -503,6 +505,7 @@ final class AppModel {
         evalResultRunners = record.runners
         evalExecutionRequest = record.request
         lastSavedEvalId = record.id
+        pendingEvalRecord = record
         judgeConfig = record.judgeConfig
         judgeResult = record.judgeResult
         evalCompareIds = []
@@ -689,10 +692,10 @@ final class AppModel {
                 saved = try await collections.updateSavedRequest(
                     activeId, name: saveName, provider: providers.selectedProvider,
                     modelId: providers.selectedModelId, snapshot: snapshotForSave())
-                if saved.collectionId != saveCollectionId {
-                    _ = try await collections.moveSavedRequest(saved.id, to: saveCollectionId)
-                }
                 toasts.show(L10n.string("collections.savedRequestUpdated"))
+                composer.snapshot.activeSavedRequestId = saved.id
+                showSaveDialog = false
+                return
             } else {
                 saved = try await collections.saveRequest(
                     collectionId: saveCollectionId, name: saveName,
@@ -765,7 +768,7 @@ final class AppModel {
         do {
             try secrets.removeAll()
             try await database.deleteEverything()
-            theme.setTheme(.system)
+            theme.setTheme(.light)
             language.setLanguage(AppLanguage.detect())
             providers = ProviderStore(database: database, secrets: secrets)
             history = HistoryStore(database: database)
@@ -785,6 +788,8 @@ final class AppModel {
             evalExecutionRequest = nil
             judgeResult = nil
             evalCompareIds = []
+            lastSavedEvalId = nil
+            pendingEvalRecord = nil
             historyCompareMode = false
             historyCompareIds = []
             draftStatus = .idle
@@ -909,6 +914,8 @@ final class AppModel {
         let providers = providers.providers
         let engine = EvalRunnerEngine(client: client)
         evalRunning = true
+        lastSavedEvalId = nil
+        pendingEvalRecord = nil
         evalResultRunners = runners
         evalExecutionRequest = prepared
         evalResults = Dictionary(uniqueKeysWithValues: runners.map { ($0.id, EvalRunResult(runnerId: $0.id)) })
@@ -923,15 +930,10 @@ final class AppModel {
                     config: judgeConfig, providers: providers, request: prepared, runners: runners, results: results)
                 evalJudging = false
             }
-            let record = EvalRunRecord(
+            pendingEvalRecord = EvalRunRecord(
                 request: prepared, runners: runners, results: results, judgeConfig: judgeConfig,
                 judgeResult: judgeResult)
-            if let saved = try? await evalRuns.save(record) {
-                lastSavedEvalId = saved.id
-                evalSaveName = saved.name ?? ""
-                evalSaveCollectionId = saved.collectionId
-                showEvalSaveDialog = true
-            }
+            lastSavedEvalId = nil
             evalRunning = false
             evalJudging = false
             evalTask = nil
@@ -953,14 +955,39 @@ final class AppModel {
         persistActiveTab()
     }
 
+    var canSaveCurrentRequest: Bool {
+        !response.isLoading
+            && (response.sentRequest != nil || composer.snapshot.activeSavedRequestId != nil)
+    }
+
+    var canSaveCurrentEvalRun: Bool {
+        !evalRunning && !evalJudging && !evalResultRunners.isEmpty
+    }
+
+    func beginSaveEvalRun() {
+        guard canSaveCurrentEvalRun else { return }
+        if let id = lastSavedEvalId, let record = evalRuns.records.first(where: { $0.id == id }) {
+            evalSaveName = record.name ?? ""
+            evalSaveCollectionId = record.collectionId
+        } else {
+            evalSaveName = pendingEvalRecord?.name ?? ""
+            evalSaveCollectionId = pendingEvalRecord?.collectionId
+        }
+        showEvalSaveDialog = true
+    }
+
     func saveFinishedEvalRun() async {
-        guard let id = lastSavedEvalId else {
+        guard var record = currentEvalExportRecord() else {
             showEvalSaveDialog = false
             return
         }
+        let name = evalSaveName.trimmingCharacters(in: .whitespacesAndNewlines)
+        record.name = name.isEmpty ? nil : name
+        record.collectionId = evalSaveCollectionId
         do {
-            try await evalRuns.rename(id, name: evalSaveName)
-            try await evalRuns.moveRun(id, to: evalSaveCollectionId)
+            let saved = try await evalRuns.save(record)
+            lastSavedEvalId = saved.id
+            pendingEvalRecord = saved
             showEvalSaveDialog = false
             toasts.show(L10n.string("eval.savedToast"))
         } catch {
@@ -982,6 +1009,7 @@ final class AppModel {
     }
 
     private func currentEvalExportRecord() -> EvalRunRecord? {
+        if let pendingEvalRecord { return pendingEvalRecord }
         if let id = lastSavedEvalId, let record = evalRuns.records.first(where: { $0.id == id }) { return record }
         let runners = evalResultRunners
         guard !runners.isEmpty, let request = evalExecutionRequest else { return nil }
@@ -998,19 +1026,8 @@ final class AppModel {
         case loadSavedRequest(String)
     }
 
-    func prepareEvalWorkspace() {
-        guard !evalHasUnsavedChanges else { return }
-        let snapshot = composer.snapshot
-        let hasPrompt =
-            !snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || snapshot.messages.contains {
-                !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.hasAttachments
-            }
-        guard hasPrompt else { return }
-        evalComposer.apply(snapshot)
-    }
-
     func beginSaveRequest() {
+        guard canSaveCurrentRequest else { return }
         if let id = composer.snapshot.activeSavedRequestId,
             let saved = collections.savedRequests.first(where: { $0.id == id && $0.isTemplate != true })
         {
@@ -1054,10 +1071,17 @@ final class AppModel {
         guard var result = evalResults[runnerId] else { return }
         update(&result)
         evalResults[runnerId] = result
+        if var pending = pendingEvalRecord,
+            let index = pending.results.firstIndex(where: { $0.runnerId == runnerId })
+        {
+            pending.results[index] = result
+            pendingEvalRecord = pending
+        }
         guard let id = lastSavedEvalId, var record = evalRuns.records.first(where: { $0.id == id }),
             let index = record.results.firstIndex(where: { $0.runnerId == runnerId })
         else { return }
         record.results[index] = result
+        pendingEvalRecord = record
         Task { try? await evalRuns.save(record) }
     }
 
