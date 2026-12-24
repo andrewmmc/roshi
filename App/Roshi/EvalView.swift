@@ -1,0 +1,88 @@
+import RoshiKit
+import SwiftUI
+
+struct EvalView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        HSplitView {
+            ComposerView(model: model)
+                .frame(minWidth: 320)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button(L10n.string("eval.addRunner")) { model.addEvalRunner() }
+                    if model.evalRunning {
+                        Button(L10n.string("common.cancel")) { model.cancelEval() }
+                    } else {
+                        Button(L10n.string("eval.runEval")) { model.runEval() }
+                            .disabled(model.evalRunners.isEmpty)
+                    }
+                }
+                List {
+                    ForEach(model.evalRunners) { runner in
+                        HStack {
+                            Text(runner.label)
+                            Spacer()
+                            Button(L10n.string("common.delete")) {
+                                model.evalRunners.removeAll { $0.id == runner.id }
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 140)
+
+                Toggle(L10n.string("eval.judge"), isOn: $model.judgeConfig.enabled)
+                if model.judgeConfig.enabled {
+                    TextField(L10n.string("request.model"), text: judgeModelBinding)
+                }
+
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220))], spacing: 8) {
+                        ForEach(model.evalRunners) { runner in
+                            resultCard(runner)
+                        }
+                    }
+                    if let judge = model.judgeResult {
+                        if let error = judge.error {
+                            Text(error).foregroundStyle(.red)
+                        } else if let winner = judge.winnerRunnerId {
+                            Text(L10n.string("eval.winnerLine", ["label": winner]))
+                        }
+                    }
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    private func resultCard(_ runner: EvalRunner) -> some View {
+        let result = model.evalResults[runner.id]
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(runner.label).font(.headline)
+            Text(result?.status.rawValue ?? "").font(.caption).foregroundStyle(.secondary)
+            Text(result?.content ?? "").lineLimit(8).textSelection(.enabled)
+            if let error = result?.error { Text(error).font(.caption).foregroundStyle(.red) }
+            if let metrics = result?.metrics {
+                Text(
+                    [
+                        metrics.durationMs.map { "\(Int($0)) ms" },
+                        metrics.totalTokens.map { "\($0) tok" },
+                        formatCostUsd(metrics.costUsd),
+                    ].compactMap { $0 }.joined(separator: " · ")
+                )
+                .font(.caption2)
+            }
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var judgeModelBinding: Binding<String> {
+        Binding(
+            get: { model.judgeConfig.runner?.modelId ?? model.providers.selectedModelId ?? "" },
+            set: { modelId in
+                guard let providerId = model.providers.selectedProviderId else { return }
+                model.judgeConfig.runner = JudgeRunnerSelection(providerId: providerId, modelId: modelId)
+            })
+    }
+}

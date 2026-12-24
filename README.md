@@ -42,7 +42,7 @@ Use Roshi with OpenAI, Anthropic, Google Gemini, OpenRouter, or any OpenAI-compa
 | ----------------- | -------------------------------------------------------------------------------------------- |
 | Providers         | OpenAI, Anthropic, Google Gemini, OpenRouter, and OpenAI-compatible APIs                     |
 | Core workflow     | Compose → send → inspect → compare → evaluate                                                |
-| Data storage      | Local IndexedDB; no Roshi backend, account, telemetry, or hosted key storage                 |
+| Data storage      | Local JSON files and the Keychain; no Roshi backend, account, telemetry, or hosted storage   |
 | Desktop platforms | macOS on Apple Silicon and Intel                                                             |
 | Model evaluation  | Side-by-side runs, manual ratings, LLM-as-judge scoring, response diffs, and CSV/JSON export |
 
@@ -124,8 +124,6 @@ To install a GitHub release:
 3. If macOS blocks the first launch, open **System Settings → Privacy & Security** and select **Open Anyway**.
 4. Add a provider API key and start testing.
 
-> The browser build is intended for development. It only works with CORS-enabled providers; use the desktop app for full provider compatibility.
-
 ## Features
 
 ### Build and debug requests
@@ -155,10 +153,7 @@ To install a GitHub release:
 
 Roshi is open source under the [MIT License](LICENSE). It has no backend, account system, telemetry, or hosted dependency. The desktop app calls provider APIs directly, and [CI](https://github.com/andrewmmc/roshi/actions/workflows/ci.yml) checks formatting, linting, tests, and production builds.
 
-API keys are stored **unencrypted** in local IndexedDB:
-
-- **Desktop (recommended for real keys):** keys are sent directly to the selected provider, never through Roshi infrastructure. The Tauri app uses a restrictive Content Security Policy.
-- **Web or self-hosted:** an XSS vulnerability on the hosting origin could read stored keys. Use the browser build for development and testing, not for production secrets.
+API keys are stored in the macOS Keychain and sent directly to the selected provider. Roshi has no server that sees those keys.
 
 ## Development
 
@@ -166,36 +161,30 @@ API keys are stored **unencrypted** in local IndexedDB:
 
 ### Prerequisites
 
-- Node.js 26+
-- [Rust](https://www.rust-lang.org/tools/install) (for Tauri desktop builds)
+- macOS 14 or later
+- Xcode 16 or later
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 
 ### Quick start
 
 ```bash
-npm install
-npm run dev
+xcodegen generate
+open Roshi.xcodeproj
 ```
 
-Then open <http://localhost:5173>.
-
-The dev server includes a CORS proxy at `/api/proxy`. Production web builds do not, so providers that block browser requests will fail there. Use the Tauri desktop app for full provider compatibility.
+Run the **Roshi** scheme.
 
 ### Commands
 
 ```bash
-npm run build        # Production build
-npm run test         # Unit and integration tests
-npm run test:e2e     # Playwright end-to-end tests
-npm run lint         # ESLint
-npm run typecheck    # TypeScript
-npm run format       # Prettier
-npm run tauri:dev    # Desktop app in development
-npm run tauri:build  # Desktop release build
+swift format lint --strict --recursive App RoshiKit/Sources RoshiKit/Tests RoshiKit/Package.swift
+cd RoshiKit && swift test
+xcodebuild -project Roshi.xcodeproj -scheme Roshi -configuration Release CODE_SIGNING_ALLOWED=NO build
 ```
 
 ### Tech stack
 
-React 19 · TypeScript · Vite 7 · Tailwind CSS v4 · shadcn/ui v4 · Zustand · Dexie.js · Tauri 2 · Vitest · Playwright
+Swift 6 · SwiftUI · RoshiKit · URLSession
 
 See [AGENTS.md](./AGENTS.md) for architecture, conventions, and contributor documentation.
 

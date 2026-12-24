@@ -1,0 +1,117 @@
+import AppKit
+import RoshiKit
+import SwiftUI
+
+struct ResponseView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: $model.responseTab) {
+                Text(L10n.string("response.chat")).tag(ResponseTab.chat)
+                Text(L10n.string("response.body")).tag(ResponseTab.raw)
+                Text(L10n.string("response.headers")).tag(ResponseTab.headers)
+                Text(L10n.string("response.code")).tag(ResponseTab.code)
+            }
+            .pickerStyle(.segmented)
+
+            if let error = model.response.error {
+                Text(error).foregroundStyle(.red)
+                if let detail = model.response.errorDetail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+            ForEach(model.response.compatibilityWarnings, id: \.self) { warning in
+                Text(warning).font(.caption).foregroundStyle(.orange)
+            }
+
+            switch model.responseTab {
+            case .chat: chat
+            case .raw: raw
+            case .headers: headerList
+            case .code: code
+            }
+
+            if let usage = model.response.response?.usage {
+                Text(
+                    "\(usage.promptTokens) + \(usage.completionTokens) = \(usage.totalTokens)  \(model.response.durationMs.map { "\($0) ms" } ?? "")"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+    }
+
+    private var chat: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(model.composer.messages.enumerated()), id: \.offset) { _, message in
+                    if !message.content.isEmpty {
+                        Text(message.role.rawValue).font(.caption).foregroundStyle(.secondary)
+                        Text(message.content).textSelection(.enabled)
+                    }
+                }
+                if model.response.isStreaming || !model.response.streamingContent.isEmpty {
+                    Text(model.response.streamingContent).textSelection(.enabled)
+                } else if let content = model.response.response?.content, !content.isEmpty {
+                    Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
+                    Text(content).textSelection(.enabled)
+                } else if !model.response.isLoading {
+                    Text(L10n.string("onboarding.emptyWriteMessage")).foregroundStyle(.secondary)
+                }
+                if model.response.isLoading { ProgressView() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var raw: some View {
+        ScrollView {
+            VStack(alignment: .leading) {
+                Text(L10n.string("response.request")).font(.headline)
+                Text(model.response.rawRequest?.prettyPrinted() ?? "—")
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                Text(L10n.string("response.response")).font(.headline)
+                Text(model.response.rawResponse?.prettyPrinted() ?? "—")
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private var headerList: some View {
+        ScrollView {
+            VStack(alignment: .leading) {
+                Text(model.response.requestUrl ?? "").font(.caption).textSelection(.enabled)
+                ForEach(model.response.requestHeaders?.entries ?? [], id: \.key) { entry in
+                    Text("\(entry.key): \(entry.value)").font(.system(.caption, design: .monospaced))
+                }
+                Divider()
+                ForEach(model.response.responseHeaders?.entries ?? [], id: \.key) { entry in
+                    Text("\(entry.key): \(entry.value)").font(.system(.caption, design: .monospaced))
+                }
+            }
+        }
+    }
+
+    private var code: some View {
+        VStack(alignment: .leading) {
+            Picker("", selection: $model.codeLanguage) {
+                Text("Python").tag(CodeLanguage.python)
+                Text("Node").tag(CodeLanguage.node)
+                Text("cURL").tag(CodeLanguage.curl)
+            }
+            .pickerStyle(.segmented)
+            ScrollView {
+                Text(model.generatedCode())
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button(L10n.string("common.copyToClipboard")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(model.generatedCode(), forType: .string)
+            }
+        }
+    }
+}
