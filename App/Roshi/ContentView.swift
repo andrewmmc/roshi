@@ -260,7 +260,7 @@ struct ContentView: View {
 
     private func tabLabel(_ tab: RequestTab) -> String {
         if tab.id == model.tabs.activeTabId { return requestTabLabel(model.composer.messages) }
-        return tab.label.isEmpty ? L10n.string("navigation.cmdNewRequest") : tab.label
+        return requestTabLabel(tab.composer.messages)
     }
 
     private var selectedModelName: String {
