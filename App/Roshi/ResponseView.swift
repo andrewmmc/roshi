@@ -2,8 +2,13 @@ import AppKit
 import RoshiKit
 import SwiftUI
 
+private enum RawInspectorTab: String, CaseIterable {
+    case response, request
+}
+
 struct ResponseView: View {
     @Bindable var model: AppModel
+    @State private var rawTab: RawInspectorTab = .response
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -107,28 +112,100 @@ struct ResponseView: View {
     }
 
     private var raw: some View {
-        ScrollView {
-            VStack(alignment: .leading) {
-                Text(L10n.string("response.request")).font(.headline)
-                JsonHighlightView(json: model.response.rawRequest?.prettyPrinted() ?? "—")
-                Text(L10n.string("response.response")).font(.headline)
-                JsonHighlightView(json: model.response.rawResponse?.prettyPrinted() ?? "—")
+        let requestJSON = model.response.rawRequest?.prettyPrinted() ?? ""
+        let responseJSON = model.response.rawResponse?.prettyPrinted() ?? ""
+        let activeJSON = rawTab == .request ? requestJSON : responseJSON
+        let safeURL = redactUrlQueryParams(model.response.requestUrl) ?? ""
+        let curl = rawRequestCurlCommand(
+            url: model.response.requestUrl, headers: model.response.requestHeaders, body: model.response.rawRequest)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Picker("", selection: $rawTab) {
+                    Text(L10n.string("response.title")).tag(RawInspectorTab.response)
+                    Text(L10n.string("response.request")).tag(RawInspectorTab.request)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Spacer(minLength: 0)
+                if rawTab == .request {
+                    Button("cURL") { model.copyText(curl ?? "") }
+                        .disabled(curl == nil)
+                        .help("cURL")
+                }
+                Button(
+                    rawTab == .request
+                        ? L10n.string("response.exportRawRequestJson") : L10n.string("response.exportRawResponseJson")
+                ) {
+                    let rawValue = rawTab == .request ? model.response.rawRequest : model.response.rawResponse
+                    let type: ExportType = rawTab == .request ? .rawRequest : .rawResponse
+                    model.export(
+                        rawJSONExportFile(rawValue, type: type, providers: model.providers.providers))
+                }
+                .disabled(activeJSON.isEmpty)
+                Button(L10n.string("common.copyToClipboard")) { model.copyText(activeJSON) }
+                    .disabled(activeJSON.isEmpty)
+            }
+            if rawTab == .request, !safeURL.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("POST \(safeURL)")
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
+                }
+            }
+            ScrollView {
+                JsonHighlightView(json: activeJSON.isEmpty ? "—" : activeJSON)
             }
         }
     }
 
     private var headerList: some View {
-        ScrollView {
-            VStack(alignment: .leading) {
-                Text(model.response.requestUrl ?? "").font(.caption).textSelection(.enabled)
-                ForEach(model.response.requestHeaders?.entries ?? [], id: \.key) { entry in
-                    Text("\(entry.key): \(entry.value)").font(.system(.caption, design: .monospaced))
+        let safeURL = redactUrlQueryParams(model.response.requestUrl) ?? ""
+        let requestHeaders = redactHeaders(model.response.requestHeaders)?.entries ?? []
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Spacer(minLength: 0)
+                Button(L10n.string("response.exportHeaders")) {
+                    model.export(
+                        headersExportFile(
+                            HeadersExport(
+                                requestUrl: model.response.requestUrl, requestHeaders: model.response.requestHeaders,
+                                responseHeaders: model.response.responseHeaders),
+                            providers: model.providers.providers))
                 }
-                Divider()
-                ForEach(model.response.responseHeaders?.entries ?? [], id: \.key) { entry in
-                    Text("\(entry.key): \(entry.value)").font(.system(.caption, design: .monospaced))
+                .disabled(
+                    model.response.requestUrl == nil && model.response.requestHeaders == nil
+                        && model.response.responseHeaders == nil)
+            }
+            ScrollView {
+                VStack(alignment: .leading) {
+                    if !safeURL.isEmpty {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(safeURL).font(.caption).textSelection(.enabled)
+                            Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
+                        }
+                    }
+                    ForEach(requestHeaders, id: \.key) { entry in
+                        headerRow(entry)
+                    }
+                    Divider()
+                    ForEach(model.response.responseHeaders?.entries ?? [], id: \.key) { entry in
+                        headerRow(entry)
+                    }
                 }
             }
+        }
+    }
+
+    private func headerRow(_ entry: HistoryHeaderEntry) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("\(entry.key): \(entry.value)")
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
+            Button(L10n.string("common.copyToClipboard")) { model.copyText("\(entry.key): \(entry.value)") }
+                .font(.caption)
         }
     }
 

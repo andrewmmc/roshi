@@ -74,6 +74,12 @@ private func shellEscapeSingleQuote(_ value: String) -> String {
     value.replacingOccurrences(of: "'", with: "'\\''")
 }
 
+/// Builds a cURL command for the raw request inspector. Credentials in the URL
+/// and headers are redacted before the command is shown or copied.
+public func rawRequestCurlCommand(url: String?, headers: OrderedHeaders?, body: JSONValue?) -> String? {
+    buildCurlCommand(url: redactUrlQueryParams(url), headers: redactHeaders(headers), body: body)
+}
+
 public func buildCurlCommand(url: String?, headers: OrderedHeaders?, body: JSONValue?, bodyJson: String? = nil)
     -> String?
 {

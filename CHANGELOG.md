@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Command-Return runs the eval workspace, Command-W closes the request tab, and New Request, Close Tab, history, or a saved request asks before discarding unsaved work
 - Request tabs keep their own responses, and Eval keeps a separate prompt from the request composer
 - Compare prompt across models copies the request into Eval and adds the current model as a runner
+- Custom providers can edit model IDs, request and eval parameters can be reset, and the raw inspector copies a redacted cURL command
+- Clearing history asks for confirmation, and eval results show word counts and localized status
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

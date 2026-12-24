@@ -143,4 +143,38 @@ import Testing
         #expect(decoded.response == .empty)
         #expect(decoded.label == "Draft")
     }
+
+    @Test @MainActor func resetParametersRestoresSamplingAndModelDefaults() {
+        let store = ComposerStore()
+        store.snapshot.messages = [NormalizedMessage(role: .user, content: "keep")]
+        store.snapshot.systemPrompt = "system"
+        store.snapshot.temperature = 0.2
+        store.snapshot.paramEnabled.temperature = true
+        store.snapshot.stream = false
+        store.snapshot.thinkingEnabled = true
+        store.snapshot.effort = "low"
+        store.snapshot.customHeaders = [HeaderEntry(key: "X-Test", value: "1")]
+
+        store.resetParameters(capabilities: nil, resetReasoning: false)
+        #expect(store.snapshot.temperature == Defaults.temperature)
+        #expect(store.snapshot.paramEnabled.temperature == false)
+        #expect(store.snapshot.stream)
+        #expect(store.snapshot.thinkingEnabled)
+        #expect(store.snapshot.effort == "low")
+        #expect(store.snapshot.messages.first?.content == "keep")
+        #expect(store.snapshot.systemPrompt == "system")
+        #expect(store.snapshot.customHeaders.first?.key == "X-Test")
+
+        let openai = ProviderConfig(
+            id: "openai", name: "OpenAI", type: .openAICompatible, protocol: .openAIChatCompletions,
+            baseUrl: "https://api.openai.com/v1", auth: ProviderAuth(type: .bearer), apiKey: "",
+            endpoints: ProviderEndpoints(chat: "/chat/completions", responses: "/responses"))
+        let capabilities = resolveModelCapabilities(openai, modelId: "gpt-5")
+        store.resetParameters(capabilities: capabilities, resetReasoning: true)
+        #expect(store.snapshot.thinkingEnabled == Defaults.thinkingEnabled)
+        #expect(store.snapshot.effort == (capabilities.params.effort?.defaultLevel ?? Defaults.effort))
+        #expect(
+            store.snapshot.thinkingBudgetTokens
+                == (capabilities.params.thinking?.budget?.min ?? Defaults.thinkingBudgetTokens))
+    }
 }

@@ -408,6 +408,11 @@ final class AppModel {
             toasts.show(L10n.string("navigation.cmdNoResponseToCopy"))
             return
         }
+        copyText(text)
+    }
+
+    func copyText(_ text: String) {
+        guard !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         toasts.show(L10n.string("common.copiedToClipboard"))

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Bindable var model: AppModel
+    @State private var confirmClearHistory = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,6 +22,20 @@ struct SidebarView: View {
             }
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 240)
+        .confirmationDialog(
+            L10n.string("history.deleteAllQuestion"), isPresented: $confirmClearHistory, titleVisibility: .visible
+        ) {
+            Button(L10n.string("history.deleteAll"), role: .destructive) {
+                Task { try? await model.history.clearAll() }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) {}
+        } message: {
+            let count = model.history.entries.count
+            Text(
+                L10n.string(
+                    count == 1 ? "history.deleteWarningSingular" : "history.deleteWarning",
+                    ["count": String(count)]))
+        }
     }
 
     private var history: some View {
@@ -89,9 +104,8 @@ struct SidebarView: View {
                         model.export(file)
                     }
                 }
-                Button(L10n.string("history.clear")) {
-                    Task { try? await model.history.clearAll() }
-                }
+                Button(L10n.string("history.clear")) { confirmClearHistory = true }
+                    .disabled(model.history.entries.isEmpty)
             }
             .padding(8)
         }
