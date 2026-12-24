@@ -49,7 +49,7 @@ struct SidebarView: View {
                         .labelsHidden()
                     }
                     Button {
-                        model.restoreHistory(entry)
+                        model.requestRestoreHistory(entry)
                     } label: {
                         VStack(alignment: .leading) {
                             Text(entry.modelId).font(.headline)
@@ -208,7 +208,7 @@ struct SidebarView: View {
     }
 
     private func savedRequestRow(_ saved: SavedRequest) -> some View {
-        Button(saved.name) { model.loadSavedRequest(saved) }
+        Button(saved.name) { model.requestLoadSavedRequest(saved) }
             .contextMenu {
                 Button(L10n.string("collections.renameRequest")) {
                     model.nameDraft = saved.name

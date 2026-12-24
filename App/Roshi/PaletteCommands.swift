@@ -57,7 +57,7 @@ extension AppModel {
                 label: L10n.string(isEval ? "navigation.cmdNewEval" : "navigation.cmdNewRequest"),
                 group: L10n.string("navigation.groupActions"), keywords: ["clear", "reset", "fresh"], shortcut: "⌘⇧N",
                 disabledReason: (evalRunning || response.isLoading) ? L10n.string("navigation.cmdTaskBusy") : nil
-            ) { self.newRequest() },
+            ) { self.requestNewRequest() },
         ]
 
         if !isEval {
