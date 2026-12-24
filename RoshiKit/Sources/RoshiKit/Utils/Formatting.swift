@@ -108,6 +108,27 @@ public let supportedFileAccept = [
     "pdf", "png", "jpg", "jpeg", "gif", "webp",
 ]
 
+public func isSupportedAttachmentFilename(_ name: String) -> Bool {
+    let ext = (name as NSString).pathExtension.lowercased()
+    return supportedFileAccept.contains(ext)
+}
+
+/// Matches the web composer limit for a single attached file.
+public let maxAttachmentBytes = 5 * 1024 * 1024
+
+/// Builds a URL attachment the same way the web composer does. Empty input is ignored.
+public func urlMessageAttachment(_ raw: String) -> MessageAttachment? {
+    let url = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !url.isEmpty else { return nil }
+    let lastSegment = url.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+    let filename =
+        lastSegment.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+    return MessageAttachment(
+        filename: filename.isEmpty ? "file" : filename,
+        mimeType: guessMimeType(url),
+        data: url)
+}
+
 public func guessMimeType(_ filenameOrUrl: String) -> String {
     let path = filenameOrUrl.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
         .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]

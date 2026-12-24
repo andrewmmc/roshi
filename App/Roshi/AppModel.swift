@@ -79,7 +79,7 @@ final class AppModel {
 
     var sendDisabledReason: String? {
         if providers.selectedProvider == nil { return L10n.string("request.selectAProvider") }
-        if providers.selectedModelId == nil { return L10n.string("request.selectAModel") }
+        if providers.selectedModel == nil { return L10n.string("request.selectAModel") }
         if providers.selectedProvider?.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
             return L10n.string("request.addApiKey")
         }
@@ -583,11 +583,29 @@ final class AppModel {
         response.durationMs = entry.durationMs.map { Int($0) }
         response.statusCode = entry.statusCode
         response.sentRequest = entry.request
-        restoreSelection(
-            RequestSelection(
-                providerId: entry.providerId, modelId: entry.modelId, environmentId: environments.selectedEnvironmentId)
-        )
+        restoreHistorySelection(entry)
         ui.mainView = .request
+    }
+
+    private func restoreHistorySelection(_ entry: HistoryEntry) {
+        let selection = resolveHistorySelection(entry, providers: providers.providers)
+        Task {
+            if let restored = selection.restoredModel, let providerId = selection.providerId {
+                try? await providers.selectProvider(providerId)
+                try? await providers.addModel(providerId: providerId, model: restored)
+                try? await providers.selectModel(restored.id)
+                toasts.show(
+                    L10n.string(
+                        "history.modelRestored",
+                        ["model": selection.originalModelId, "provider": selection.originalProviderName]))
+            } else {
+                if let providerId = selection.providerId { try? await providers.selectProvider(providerId) }
+                if let modelId = selection.modelId { try? await providers.selectModel(modelId) }
+            }
+            if let warning = historyRestoreWarning(selection) {
+                toasts.show(L10n.string(warning.key, warning.vars), duration: 4)
+            }
+        }
     }
 
     func requestLoadSavedRequest(_ saved: SavedRequest) {
@@ -659,15 +677,34 @@ final class AppModel {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
+        panel.allowedContentTypes = supportedFileAccept.compactMap { UTType(filenameExtension: $0) }
         guard panel.runModal() == .OK else { return }
         for url in panel.urls {
-            guard let data = try? Data(contentsOf: url) else { continue }
+            guard isSupportedAttachmentFilename(url.lastPathComponent) else { continue }
+            let byteCount = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if byteCount > maxAttachmentBytes {
+                toasts.show(L10n.string("request.attachmentTooLarge"))
+                continue
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                toasts.show(L10n.string("request.attachmentReadError"))
+                continue
+            }
+            if data.count > maxAttachmentBytes {
+                toasts.show(L10n.string("request.attachmentTooLarge"))
+                continue
+            }
             let mime = guessMimeType(url.lastPathComponent)
             let uri = "data:\(mime);base64,\(data.base64EncodedString())"
             workspaceComposer.addAttachment(
                 messageIndex: index,
                 MessageAttachment(filename: url.lastPathComponent, mimeType: mime, data: uri))
         }
+    }
+
+    func attachURL(_ raw: String, to index: Int, composer: ComposerStore) {
+        guard let attachment = urlMessageAttachment(raw) else { return }
+        composer.addAttachment(messageIndex: index, attachment)
     }
 
     func export(_ file: ExportFile) {

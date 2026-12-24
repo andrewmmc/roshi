@@ -49,6 +49,16 @@ public struct ProxyConfig: Codable, Sendable, Hashable {
         return dictionary
     }
 
+    /// Empty values are allowed. Any other value must be an `http` or `https` URL with a host.
+    public static func isValidProxyURL(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https", let host = url.host, !host.isEmpty
+        else { return false }
+        return true
+    }
+
     private static func endpoint(_ raw: String) -> (host: String, port: Int)? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }

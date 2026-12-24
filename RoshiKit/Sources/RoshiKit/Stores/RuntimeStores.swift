@@ -61,6 +61,16 @@ public final class ComposerStore {
         snapshot.messages.append(message)
     }
 
+    public func addAlternatingMessage() {
+        addMessage(NormalizedMessage(role: nextComposerRole(after: snapshot.messages), content: ""))
+    }
+
+    /// Continues a multi-turn chat the same way the web composer does after a reply.
+    public func appendAssistantTurn(_ content: String) {
+        addMessage(NormalizedMessage(role: .assistant, content: content))
+        addMessage(NormalizedMessage(role: .user, content: ""))
+    }
+
     public func updateMessage(at index: Int, _ message: NormalizedMessage) {
         guard snapshot.messages.indices.contains(index) else { return }
         snapshot.messages[index] = message

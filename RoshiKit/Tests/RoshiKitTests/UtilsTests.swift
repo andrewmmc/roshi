@@ -143,6 +143,17 @@ import Testing
         #expect(redactedCurl?.contains("Authorization: REDACTED") == true)
         #expect(guessMimeType("photo.PNG") == "image/png")
         #expect(isImageMimeType("image/png"))
+        #expect(urlMessageAttachment("  ") == nil)
+        let attached = urlMessageAttachment(" https://cdn.example.com/photo.PNG?raw=1 ")
+        #expect(attached?.filename == "photo.PNG")
+        #expect(attached?.mimeType == "image/png")
+        #expect(attached?.data == "https://cdn.example.com/photo.PNG?raw=1")
+        #expect(urlMessageAttachment("https://cdn.example.com/")?.filename == "file")
+        #expect(maxAttachmentBytes == 5 * 1024 * 1024)
+        #expect(isSupportedAttachmentFilename("photo.PNG"))
+        #expect(isSupportedAttachmentFilename("notes.pdf"))
+        #expect(!isSupportedAttachmentFilename("notes.txt"))
+        #expect(!isSupportedAttachmentFilename("photo"))
         #expect(
             sortProvidersByName([
                 ProviderConfig(

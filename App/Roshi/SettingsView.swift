@@ -6,6 +6,9 @@ struct SettingsView: View {
     @SwiftUI.Environment(\.dismiss) private var dismiss
     @State private var confirmReset: ResetKind?
     @State private var resetPrompt: ResetKind = .providers
+    @State private var proxyDraft = ProxyConfig()
+    @State private var proxyError: String?
+    @State private var proxySaved = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -93,24 +96,53 @@ struct SettingsView: View {
 
     private var proxy: some View {
         Form {
-            TextField("HTTP", text: proxyBinding(\.httpProxy))
+            TextField("HTTP", text: $proxyDraft.httpProxy)
             Text(L10n.string("settings.httpProxyDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField("HTTPS", text: proxyBinding(\.httpsProxy))
+            TextField("HTTPS", text: $proxyDraft.httpsProxy)
             Text(L10n.string("settings.httpsProxyDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField(L10n.string("settings.noProxy"), text: proxyBinding(\.noProxy))
+            TextField(L10n.string("settings.noProxy"), text: $proxyDraft.noProxy)
             Text(L10n.string("settings.noProxyDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Button(L10n.string("settings.saveProxySettings")) {
-                Task { try? await model.proxy.save(model.proxy.config) }
+            if let proxyError {
+                Text(proxyError).font(.caption).foregroundStyle(.red)
+            } else if proxySaved {
+                Text(L10n.string("settings.proxySaved")).font(.caption).foregroundStyle(.secondary)
             }
+            Button(L10n.string("settings.saveProxySettings")) { saveProxy() }
         }
         .formStyle(.grouped)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onAppear { proxyDraft = model.proxy.config }
+        .onChange(of: proxyDraft) { _, newValue in
+            proxyError = nil
+            if newValue != model.proxy.config { proxySaved = false }
+        }
+    }
+
+    private func saveProxy() {
+        if !ProxyConfig.isValidProxyURL(proxyDraft.httpProxy) {
+            proxyError = L10n.string("settings.invalidProxyUrl", ["name": "HTTP_PROXY"])
+            return
+        }
+        if !ProxyConfig.isValidProxyURL(proxyDraft.httpsProxy) {
+            proxyError = L10n.string("settings.invalidProxyUrl", ["name": "HTTPS_PROXY"])
+            return
+        }
+        Task {
+            do {
+                try await model.proxy.save(proxyDraft)
+                proxyDraft = model.proxy.config
+                proxyError = nil
+                proxySaved = true
+            } catch {
+                proxyError = L10n.string("settings.proxySaveFailed")
+            }
+        }
     }
 
     private var providers: some View {
@@ -230,15 +262,6 @@ struct SettingsView: View {
         Binding(get: { model.language.language }, set: { model.language.setLanguage($0) })
     }
 
-    private func proxyBinding(_ keyPath: WritableKeyPath<ProxyConfig, String>) -> Binding<String> {
-        Binding(
-            get: { model.proxy.config[keyPath: keyPath] },
-            set: { value in
-                var config = model.proxy.config
-                config[keyPath: keyPath] = value
-                Task { try? await model.proxy.save(config) }
-            })
-    }
 }
 
 struct ProviderEditor: View {
@@ -256,6 +279,7 @@ struct ProviderEditor: View {
     @State private var headers: [HeaderEntry] = [HeaderEntry()]
     @State private var modelDrafts: [ProviderModelDraft] = []
     @State private var showAdvanced = false
+    @State private var confirmProviderDelete = false
     @FocusState private var apiKeyFocused: Bool
 
     var body: some View {
@@ -355,14 +379,8 @@ struct ProviderEditor: View {
                 }
             }
             if !provider.isBuiltIn {
-                Button(L10n.string("common.delete"), role: .destructive) {
-                    Task {
-                        do {
-                            try await model.providers.deleteProvider(provider.id)
-                        } catch {
-                            model.toasts.show(error.localizedDescription)
-                        }
-                    }
+                Button(L10n.string("providers.remove"), role: .destructive) {
+                    confirmProviderDelete = true
                 }
             } else {
                 Button(L10n.string("settings.resetProvidersOnly")) {
@@ -396,6 +414,22 @@ struct ProviderEditor: View {
         }
         .frame(minWidth: 560, maxHeight: .infinity, alignment: .top)
         .padding()
+        .confirmationDialog(
+            L10n.string("providers.removeQuestion"), isPresented: $confirmProviderDelete, titleVisibility: .visible
+        ) {
+            Button(L10n.string("common.remove"), role: .destructive) {
+                Task {
+                    do {
+                        try await model.providers.deleteProvider(provider.id)
+                    } catch {
+                        model.toasts.show(error.localizedDescription)
+                    }
+                }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.string("providers.removeWarning", ["name": provider.name]))
+        }
     }
 }
 
@@ -410,6 +444,7 @@ struct EnvironmentEditor: View {
     var environment: RoshiKit.Environment
     @State private var name = ""
     @State private var variables: [EnvironmentVariable] = []
+    @State private var confirmEnvironmentDelete = false
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -440,14 +475,8 @@ struct EnvironmentEditor: View {
                         }
                     }
                 }
-                Button(L10n.string("common.delete"), role: .destructive) {
-                    Task {
-                        do {
-                            try await model.environments.deleteEnvironment(environment.id)
-                        } catch {
-                            model.toasts.show(error.localizedDescription)
-                        }
-                    }
+                Button(L10n.string("environments.delete"), role: .destructive) {
+                    confirmEnvironmentDelete = true
                 }
             }
         }
@@ -455,6 +484,24 @@ struct EnvironmentEditor: View {
         .onAppear {
             name = environment.name
             variables = environment.variables
+        }
+        .confirmationDialog(
+            L10n.string("environments.deleteQuestion"), isPresented: $confirmEnvironmentDelete,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.string("common.delete"), role: .destructive) {
+                Task {
+                    do {
+                        try await model.environments.deleteEnvironment(environment.id)
+                        model.toasts.show(L10n.string("environments.deleted"))
+                    } catch {
+                        model.toasts.show(error.localizedDescription)
+                    }
+                }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.string("environments.deleteWarning"))
         }
     }
 }
