@@ -35,6 +35,9 @@ struct EvalView: View {
                         .frame(minWidth: 120, maxWidth: 180)
                         .disabled(model.evalRunning)
                         Picker(L10n.string("request.model"), selection: $runnerModelId) {
+                            if runnerModels.isEmpty {
+                                Text(L10n.string("request.noModelsAvailable"))
+                            }
                             ForEach(runnerModels) { item in
                                 Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
                             }
@@ -68,6 +71,7 @@ struct EvalView: View {
                     } else {
                         Button(L10n.string("eval.runEval")) { model.runEval() }
                             .disabled(model.evalRunners.isEmpty)
+                            .help(model.evalRunners.isEmpty ? L10n.string("eval.addRunnerHint") : "")
                     }
                     if model.evalJudging {
                         Text(L10n.string("eval.judging")).font(.caption).foregroundStyle(.secondary)
@@ -122,6 +126,9 @@ struct EvalView: View {
                         .frame(minWidth: 120, maxWidth: 180)
                         .disabled(model.evalRunning)
                         Picker(L10n.string("eval.judgeModel"), selection: judgeModelBinding) {
+                            if judgeModels.isEmpty {
+                                Text(L10n.string("request.noModelsAvailable"))
+                            }
                             ForEach(judgeModels) { item in
                                 Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
                             }
@@ -277,21 +284,30 @@ struct EvalView: View {
                 .foregroundStyle(.secondary)
             }
             if let metrics = result?.metrics {
-                Text(
-                    [
-                        metrics.durationMs.map {
-                            "\(L10n.string("eval.metricDuration")) \(durationMetric($0))"
-                        },
-                        metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(durationMetric($0))" },
-                        metrics.tokensPerSec.map { tokensPerSecondMetric($0) },
-                        metrics.promptTokens.map { "\(L10n.string("eval.metricPrompt")) \(formatCount($0))" },
-                        metrics.completionTokens.map { "\(L10n.string("eval.metricCompletion")) \(formatCount($0))" },
-                        metrics.responseChars.map { "\(L10n.string("eval.metricChars")) \(formatCount($0))" },
-                        "\(L10n.string("eval.metricCost")) \(formatCostUsd(metrics.costUsd))",
-                        "\(L10n.string("eval.metricFinish")) \(metrics.finishReason ?? "—")",
-                    ].compactMap { $0 }.joined(separator: " · ")
-                )
-                .font(.caption2)
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 78), alignment: .leading)], alignment: .leading, spacing: 6
+                ) {
+                    if let duration = metrics.durationMs {
+                        metricChip("eval.metricDuration", durationMetric(duration), "eval.titleDuration")
+                    }
+                    if let ttft = metrics.ttftMs {
+                        metricChip("eval.metricTtft", durationMetric(ttft), "eval.titleTtft")
+                    }
+                    if let throughput = metrics.tokensPerSec {
+                        metricChip("eval.metricThroughput", tokensPerSecondMetric(throughput), "eval.titleThroughput")
+                    }
+                    if let prompt = metrics.promptTokens {
+                        metricChip("eval.metricPrompt", formatCount(prompt), "eval.titlePromptTokens")
+                    }
+                    if let completion = metrics.completionTokens {
+                        metricChip("eval.metricCompletion", formatCount(completion), "eval.titleCompletionTokens")
+                    }
+                    if let chars = metrics.responseChars {
+                        metricChip("eval.metricChars", formatCount(chars), "eval.titleChars")
+                    }
+                    metricChip("eval.metricCost", formatCostUsd(metrics.costUsd), "eval.titleCost")
+                    metricChip("eval.metricFinish", metrics.finishReason ?? "—", "eval.titleFinish")
+                }
             }
             if let score = model.judgeResult?.scores[runner.id] {
                 Text(
@@ -361,6 +377,7 @@ struct EvalView: View {
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                Text(L10n.string("eval.differences")).font(.caption).foregroundStyle(.secondary)
                 DiffTextView(segments: diffWords(left.content, right.content))
             }
             .padding(.top, 8)
@@ -378,6 +395,19 @@ struct EvalView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func metricChip(_ label: String, _ value: String, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(L10n.string(label)).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.caption2.monospaced())
+        }
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .help(L10n.string(title))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(L10n.string(title))
     }
 
     private func compareMetric(_ key: String, _ left: String, _ right: String) -> some View {

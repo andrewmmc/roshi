@@ -79,7 +79,7 @@ extension AppModel {
                     shortcut: "⌘W",
                     disabledReason: tabBusy
                         ?? (tabs.tabs.count <= 1 ? L10n.string("navigation.cmdMinOneTab") : nil)
-                ) { self.closeActiveTab() },
+                ) { self.closeActiveTab(fromPalette: true) },
                 PaletteCommand(
                     id: "focus-history", label: L10n.string("navigation.cmdSearchHistory"),
                     group: L10n.string("navigation.groupNavigation"), keywords: ["find", "requests", "recent"],

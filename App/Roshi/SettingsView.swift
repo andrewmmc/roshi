@@ -338,7 +338,11 @@ struct SettingsView: View {
             HStack {
                 ClearableSearchField(title: L10n.string("models.search"), text: $model.modelMarketSearch)
                 Toggle(L10n.string("models.addedOnly"), isOn: $model.modelMarketAddedOnly)
-                Button(L10n.string("models.refreshCatalog")) { Task { await model.refreshCatalog() } }
+                Button(
+                    model.catalog.status == .loading
+                        ? L10n.string("models.refreshing") : L10n.string("models.refreshCatalog")
+                ) { Task { await model.refreshCatalog() } }
+                .disabled(model.catalog.status == .loading)
                 if model.catalog.status == .loading { ProgressView() }
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -671,8 +675,10 @@ struct ProviderEditor: View {
 
     var body: some View {
         Form {
-            TextField(L10n.string("common.name"), text: $name)
-                .disabled(provider.isBuiltIn)
+            TextField(
+                L10n.string("common.name"), text: $name, prompt: Text(L10n.string("providers.namePlaceholder"))
+            )
+            .disabled(provider.isBuiltIn)
             Picker(L10n.string("providers.type"), selection: $type) {
                 Text(L10n.string("providers.typeOpenaiCompatible")).tag(ProviderType.openAICompatible)
                 Text(L10n.string("providers.typeAnthropic")).tag(ProviderType.anthropic)

@@ -7,6 +7,10 @@ public struct MarkdownBlock: Equatable, Sendable {
         case unorderedItem
         case orderedItem(Int)
         case code
+        case quote
+        case rule
+        case table
+        case image(url: String)
     }
 
     public var kind: Kind
@@ -18,7 +22,7 @@ public struct MarkdownBlock: Equatable, Sendable {
     }
 }
 
-/// Splits assistant markdown into blocks so headings, lists, and code stay separate when rendered.
+/// Splits assistant markdown into blocks so headings, lists, quotes, tables, and code stay separate when rendered.
 public func markdownBlocks(_ source: String) -> [MarkdownBlock] {
     let normalized = source.replacingOccurrences(of: "\r\n", with: "\n")
     let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -67,6 +71,35 @@ public func markdownBlocks(_ source: String) -> [MarkdownBlock] {
             flushParagraph()
             blocks.append(MarkdownBlock(kind: .orderedItem(item.number), text: item.text))
             index += 1
+            continue
+        }
+        if isHorizontalRule(line) {
+            flushParagraph()
+            blocks.append(MarkdownBlock(kind: .rule, text: ""))
+            index += 1
+            continue
+        }
+        if let quote = blockQuote(line) {
+            flushParagraph()
+            var quoted = [quote]
+            index += 1
+            while index < lines.count, let next = blockQuote(lines[index]) {
+                quoted.append(next)
+                index += 1
+            }
+            blocks.append(MarkdownBlock(kind: .quote, text: quoted.joined(separator: "\n")))
+            continue
+        }
+        if let image = markdownImage(line) {
+            flushParagraph()
+            blocks.append(MarkdownBlock(kind: .image(url: image.url), text: image.alt))
+            index += 1
+            continue
+        }
+        if let table = markdownTable(lines, start: index) {
+            flushParagraph()
+            blocks.append(MarkdownBlock(kind: .table, text: table.text))
+            index = table.next
             continue
         }
         paragraph.append(line)
@@ -123,4 +156,54 @@ private func orderedItem(_ line: String) -> (number: Int, text: String)? {
     let text = remainder.trimmingCharacters(in: .whitespaces)
     guard !text.isEmpty else { return nil }
     return (number, text)
+}
+
+private func isHorizontalRule(_ line: String) -> Bool {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard trimmed.count >= 3 else { return false }
+    let marks = Set(trimmed)
+    guard marks.count == 1, let mark = marks.first else { return false }
+    return mark == "-" || mark == "*" || mark == "_"
+}
+
+private func blockQuote(_ line: String) -> String? {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard trimmed.hasPrefix(">") else { return nil }
+    var rest = trimmed.dropFirst()
+    if rest.first == " " { rest = rest.dropFirst() }
+    return String(rest)
+}
+
+private func markdownImage(_ line: String) -> (alt: String, url: String)? {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard trimmed.hasPrefix("!["), let close = trimmed.firstIndex(of: "]") else { return nil }
+    let afterAlt = trimmed.index(after: close)
+    guard afterAlt < trimmed.endIndex, trimmed[afterAlt] == "(", trimmed.hasSuffix(")") else { return nil }
+    let alt = String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 2)..<close])
+    let urlStart = trimmed.index(after: afterAlt)
+    let url = String(trimmed[urlStart..<trimmed.index(before: trimmed.endIndex)])
+    guard !url.isEmpty, !url.contains(")") else { return nil }
+    return (alt, url)
+}
+
+private func markdownTable(_ lines: [String], start: Int) -> (text: String, next: Int)? {
+    guard start + 1 < lines.count, isTableRow(lines[start]), isTableSeparator(lines[start + 1]) else { return nil }
+    var rows = [lines[start], lines[start + 1]]
+    var index = start + 2
+    while index < lines.count, isTableRow(lines[index]) {
+        rows.append(lines[index])
+        index += 1
+    }
+    return (rows.joined(separator: "\n"), index)
+}
+
+private func isTableRow(_ line: String) -> Bool {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    return trimmed.contains("|") && !trimmed.hasPrefix("```")
+}
+
+private func isTableSeparator(_ line: String) -> Bool {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard trimmed.contains("-"), trimmed.contains("|") else { return false }
+    return trimmed.allSatisfy { $0 == "|" || $0 == "-" || $0 == ":" || $0 == " " }
 }

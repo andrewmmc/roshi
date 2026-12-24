@@ -354,7 +354,7 @@ struct ComposerView: View {
                 TextField("", value: $composer.snapshot.maxTokens, format: .number)
                     .frame(width: 80)
                     .disabled(!maxTokensEditable || !composer.snapshot.paramEnabled.maxTokens)
-                    .help(L10n.string("request.paramInfoMaxTokens"))
+                    .help(maxTokensHelp(editable: maxTokensEditable))
                     .onChange(of: composer.snapshot.maxTokens) { _, value in
                         if evalMode && value < 1 { composer.snapshot.maxTokens = 1 }
                     }
@@ -500,6 +500,22 @@ struct ComposerView: View {
         ]
     }
 
+    private func maxTokensHelp(editable: Bool) -> String {
+        if !editable { return L10n.string("request.maxTokensUnsupported") }
+        if !composer.snapshot.paramEnabled.maxTokens { return L10n.string("request.enableMaxTokensHint") }
+        return L10n.string("request.paramInfoMaxTokens")
+    }
+
+    private func paramControlHint(key: String, enabled: OptionalParamKey, support: ParamSupport?, info: String)
+        -> String
+    {
+        if !paramEditable(support) { return disabledReason(support) }
+        if !composer.snapshot.paramEnabled[enabled] {
+            return L10n.string("request.enableParamHint", ["label": L10n.string(key)])
+        }
+        return L10n.string(info)
+    }
+
     private func sectionHeader(_ key: String) -> some View {
         Text(L10n.string(key))
             .font(.caption.weight(.semibold))
@@ -512,6 +528,7 @@ struct ComposerView: View {
     ) -> some View {
         let editable = paramEditable(support) && composer.snapshot.paramEnabled[enabled]
         let range = sliderRange(support, fallback: fallback)
+        let hint = paramControlHint(key: key, enabled: enabled, support: support, info: info)
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Toggle(L10n.string(key), isOn: enabledBinding(enabled))
@@ -519,9 +536,11 @@ struct ComposerView: View {
                     .help(L10n.string(info))
                 Slider(value: value, in: range)
                     .disabled(!editable)
+                    .help(hint)
                 TextField("", value: value, format: .number.precision(.fractionLength(2)))
                     .frame(width: 56)
                     .disabled(!editable)
+                    .help(hint)
                     .onChange(of: value.wrappedValue) { _, next in
                         let clamped = min(range.upperBound, max(range.lowerBound, next))
                         if clamped != next { value.wrappedValue = clamped }

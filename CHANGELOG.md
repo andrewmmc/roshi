@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Eval, history, settings, and composer labels match the web app, and a failed local load no longer blocks the rest of the window
 - About shows the git commit, search fields can be cleared, large JSON says highlighting is off, and the composer focuses the next user message after a reply
 - Search keeps collection and eval folders open, saved folders show an empty message, assistant replies keep markdown blocks, and startup waits until the workspace is restored before saving tabs
+- Eval, history, response, and settings labels match the remaining web hints, including markdown quotes, tables, and images
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions
