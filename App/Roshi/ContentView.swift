@@ -79,6 +79,7 @@ struct ContentView: View {
         .id(model.language.language)
         .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
         .task { claimCloseTabShortcut() }
+        .background(QuestionMarkShortcut(model: model))
         .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
         .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
         .onChange(of: model.environments.selectedEnvironmentId) { _, _ in
@@ -200,6 +201,10 @@ struct ContentView: View {
                     width: 120
                 ) {
                     Button("—") { model.environments.selectEnvironment(nil) }
+                    if model.environments.environments.isEmpty {
+                        Button(L10n.string("environments.noneAvailable")) {}
+                            .disabled(true)
+                    }
                     ForEach(model.environments.environments) { environment in
                         Button(environment.name) { model.environments.selectEnvironment(environment.id) }
                     }

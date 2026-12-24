@@ -311,8 +311,7 @@ struct SettingsView: View {
     private var models: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                TextField(L10n.string("models.search"), text: $model.modelMarketSearch)
-                    .textFieldStyle(.roundedBorder)
+                ClearableSearchField(title: L10n.string("models.search"), text: $model.modelMarketSearch)
                 Toggle(L10n.string("models.addedOnly"), isOn: $model.modelMarketAddedOnly)
                 Button(L10n.string("models.refreshCatalog")) { Task { await model.refreshCatalog() } }
                 if model.catalog.status == .loading { ProgressView() }
@@ -671,6 +670,9 @@ struct ProviderEditor: View {
                     revealApiKey.toggle()
                 }
             }
+            Text(L10n.string("providers.apiKeyStoredLocally"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if !provider.isBuiltIn {
                 Text(L10n.string("providers.models")).font(.caption)
                 ForEach(Array(modelDrafts.enumerated()), id: \.element.id) { index, draft in
@@ -699,6 +701,9 @@ struct ProviderEditor: View {
             }
             .disabled(isNew)
             Button(L10n.string("providers.advancedSettings")) { showAdvanced.toggle() }
+            Text(L10n.string("providers.advancedSettingsDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if showAdvanced {
                 if type == .openAICompatible {
                     Picker(L10n.string("providers.protocol"), selection: $providerProtocol) {
@@ -709,6 +714,15 @@ struct ProviderEditor: View {
                         Text(L10n.string("providers.protocolResponsesApi")).tag(ProviderProtocol.openAIResponses)
                     }
                     .disabled(provider.isBuiltIn)
+                    if providerProtocol == .openAIChatCompletions {
+                        Text(L10n.string("providers.protocolOpenaiHint"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if providerProtocol == .openAIResponses {
+                        Text(L10n.string("providers.protocolResponsesHint"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Picker(L10n.string("providers.authType"), selection: $authType) {
                     Text(L10n.string("providers.authBearerToken")).tag(ProviderAuthType.bearer)
