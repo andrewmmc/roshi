@@ -126,9 +126,15 @@ struct ComposerView: View {
                     L10n.string("request.thinking"), value: $model.composer.snapshot.thinkingBudgetTokens,
                     format: .number)
             }
-            TextField(L10n.string("request.effort"), text: $model.composer.snapshot.effort)
-            TextField(L10n.string("request.reasoningMode"), text: $model.composer.snapshot.reasoningMode)
-            TextField(L10n.string("request.verbosity"), text: $model.composer.snapshot.verbosity)
+            LabeledContent(L10n.string("request.effort")) {
+                TextField(L10n.string("request.effort"), text: $model.composer.snapshot.effort)
+            }
+            LabeledContent(L10n.string("request.reasoningMode")) {
+                TextField(L10n.string("request.reasoningMode"), text: $model.composer.snapshot.reasoningMode)
+            }
+            LabeledContent(L10n.string("request.verbosity")) {
+                TextField(L10n.string("request.verbosity"), text: $model.composer.snapshot.verbosity)
+            }
         }
         .font(.callout)
     }

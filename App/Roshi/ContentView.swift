@@ -40,10 +40,16 @@ struct ContentView: View {
         .sheet(isPresented: $model.historyFiltersOpen) {
             HistoryFiltersSheet(model: model)
         }
-        .alert(L10n.string("collections.saveRequest"), isPresented: $model.showSaveDialog) {
-            TextField(L10n.string("common.name"), text: $model.saveName)
-            Button(L10n.string("common.cancel"), role: .cancel) {}
-            Button(L10n.string("common.save")) { Task { await model.saveCurrentRequest() } }
+        .sheet(isPresented: $model.showSaveDialog) {
+            SaveRequestSheet(model: model)
+        }
+        .sheet(isPresented: $model.environmentPreviewOpen) {
+            EnvironmentPreviewSheet(model: model)
+        }
+        .alert(model.namePrompt.map { L10n.string($0.titleKey) } ?? "", isPresented: namePromptPresented) {
+            TextField(L10n.string("common.name"), text: $model.nameDraft)
+            Button(L10n.string("common.cancel"), role: .cancel) { model.namePrompt = nil }
+            Button(L10n.string("common.save")) { Task { await model.applyNamePrompt() } }
         }
         .overlay(alignment: .bottom) {
             ToastBanner(store: model.toasts)
@@ -107,8 +113,14 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: 160)
+            Button {
+                model.environmentPreviewOpen = true
+            } label: {
+                Image(systemName: "eye")
+            }
+            .help(L10n.string("environments.previewTooltip"))
 
-            Button(L10n.string("common.save")) { model.showSaveDialog = true }
+            Button(L10n.string("common.save")) { model.beginSaveRequest() }
             Button {
                 model.ui.settingsOpen = true
             } label: {
@@ -128,6 +140,10 @@ struct ContentView: View {
         Binding(
             get: { model.providers.selectedModelId },
             set: { id in Task { try? await model.providers.selectModel(id) } })
+    }
+
+    private var namePromptPresented: Binding<Bool> {
+        Binding(get: { model.namePrompt != nil }, set: { if !$0 { model.namePrompt = nil } })
     }
 
     private var environmentBinding: Binding<String?> {

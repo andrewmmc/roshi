@@ -82,13 +82,16 @@ struct SettingsView: View {
     private var models: some View {
         VStack(alignment: .leading) {
             HStack {
+                TextField(L10n.string("models.search"), text: $model.modelMarketSearch)
+                    .textFieldStyle(.roundedBorder)
+                Toggle(L10n.string("models.addedOnly"), isOn: $model.modelMarketAddedOnly)
                 Button(L10n.string("models.refreshCatalog")) { Task { await model.catalog.load(force: true) } }
                 if model.catalog.status == .loading { ProgressView() }
             }
             List {
-                ForEach(model.providers.providers.filter(\.isBuiltIn)) { provider in
+                ForEach(marketProviders) { provider in
                     Section(provider.name) {
-                        ForEach(model.catalog.models(forProvider: provider.name)) { item in
+                        ForEach(marketModels(for: provider)) { item in
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(item.displayName)
@@ -115,6 +118,19 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var marketProviders: [ProviderConfig] {
+        let builtIn = model.providers.providers.filter(\.isBuiltIn)
+        guard let id = model.ui.settingsModelsProviderId else { return builtIn }
+        return builtIn.filter { $0.id == id }
+    }
+
+    private func marketModels(for provider: ProviderConfig) -> [ProviderModel] {
+        filterModelsBySearch(model.catalog.models(forProvider: provider.name), query: model.modelMarketSearch)
+            .filter { item in
+                !model.modelMarketAddedOnly || provider.models.contains(where: { $0.id == item.id })
+            }
     }
 
     private var themeBinding: Binding<ThemePreference> {

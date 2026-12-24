@@ -33,6 +33,15 @@ final class AppModel {
     var evalRunning = false
     var saveName = ""
     var showSaveDialog = false
+    var saveCollectionId: String?
+    var collectionSearch = ""
+    var evalSearch = ""
+    var modelMarketSearch = ""
+    var modelMarketAddedOnly = false
+    var environmentPreviewOpen = false
+    var namePrompt: NamePrompt?
+    var nameDraft = ""
+    var lastSavedEvalId: String?
     var historyCompareMode = false
     var historyCompareIds: [String] = []
     var historyFiltersOpen = false
@@ -328,13 +337,13 @@ final class AppModel {
     func saveCurrentRequest() async {
         do {
             let saved = try await collections.saveRequest(
-                collectionId: composer.snapshot.activeCollectionId, name: saveName,
+                collectionId: saveCollectionId, name: saveName,
                 provider: providers.selectedProvider,
                 modelId: providers.selectedModelId, snapshot: snapshotForSave())
             composer.snapshot.activeSavedRequestId = saved.id
             composer.snapshot.activeCollectionId = saved.collectionId
             showSaveDialog = false
-            toasts.show(L10n.string("collections.saveRequest"))
+            toasts.show(L10n.string("collections.requestSaved"))
         } catch {
             toasts.show(error.localizedDescription)
         }
@@ -420,13 +429,50 @@ final class AppModel {
             }
             let record = EvalRunRecord(
                 request: shared, runners: runners, results: results, judgeConfig: judgeConfig, judgeResult: judgeResult)
-            _ = try? await evalRuns.save(record)
+            if let saved = try? await evalRuns.save(record) {
+                lastSavedEvalId = saved.id
+                nameDraft = saved.name ?? ""
+                namePrompt = .renameEvalRun(saved.id)
+            }
             evalRunning = false
             evalTask = nil
         }
     }
 
     func cancelEval() { evalTask?.cancel() }
+
+    func beginSaveRequest() {
+        saveName = ""
+        saveCollectionId = composer.snapshot.activeCollectionId
+        showSaveDialog = true
+    }
+
+    func applyNamePrompt() async {
+        guard let prompt = namePrompt else { return }
+        do {
+            switch prompt {
+            case .newFolder:
+                _ = try await collections.addCollection(name: nameDraft)
+                toasts.show(L10n.string("collections.folderCreated"))
+            case .renameFolder(let id):
+                try await collections.renameCollection(id, name: nameDraft)
+                toasts.show(L10n.string("collections.folderRenamed"))
+            case .renameRequest(let id):
+                try await collections.renameSavedRequest(id, name: nameDraft)
+                toasts.show(L10n.string("collections.requestRenamed"))
+            case .newEvalFolder:
+                _ = try await evalRuns.addCollection(name: nameDraft)
+            case .renameEvalFolder(let id):
+                try await evalRuns.renameCollection(id, name: nameDraft)
+            case .renameEvalRun(let id):
+                try await evalRuns.rename(id, name: nameDraft)
+                toasts.show(L10n.string("eval.savedToast"))
+            }
+            namePrompt = nil
+        } catch {
+            toasts.show(error.localizedDescription)
+        }
+    }
 
     func addEvalRunner() {
         guard let provider = providers.selectedProvider, let model = providers.selectedModelId else { return }
@@ -441,4 +487,33 @@ final class AppModel {
 enum ResponseTab: String, CaseIterable, Identifiable {
     case chat, raw, headers, code
     var id: String { rawValue }
+}
+
+enum NamePrompt: Identifiable, Equatable {
+    case newFolder
+    case renameFolder(String)
+    case renameRequest(String)
+    case newEvalFolder
+    case renameEvalFolder(String)
+    case renameEvalRun(String)
+
+    var id: String {
+        switch self {
+        case .newFolder: "new-folder"
+        case .renameFolder(let id): "rename-folder-\(id)"
+        case .renameRequest(let id): "rename-request-\(id)"
+        case .newEvalFolder: "new-eval-folder"
+        case .renameEvalFolder(let id): "rename-eval-folder-\(id)"
+        case .renameEvalRun(let id): "rename-eval-run-\(id)"
+        }
+    }
+
+    var titleKey: String {
+        switch self {
+        case .newFolder, .newEvalFolder: "collections.newFolder"
+        case .renameFolder, .renameEvalFolder: "collections.renameFolder"
+        case .renameRequest: "collections.renameRequest"
+        case .renameEvalRun: "eval.renameRunTitle"
+        }
+    }
 }

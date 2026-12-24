@@ -121,60 +121,152 @@ struct SidebarView: View {
     }
 
     private var collections: some View {
-        List {
-            Button(L10n.string("collections.folderCreated")) {
-                Task { _ = try? await model.collections.addCollection(name: L10n.string("navigation.collections")) }
-            }
-            ForEach(model.collections.collections) { collection in
-                Section(collection.name) {
-                    ForEach(model.collections.savedRequests(in: collection.id)) { saved in
-                        Button(saved.name) { model.loadSavedRequest(saved) }
-                            .contextMenu {
-                                Button(L10n.string("common.delete"), role: .destructive) {
-                                    Task { try? await model.collections.deleteSavedRequest(saved.id) }
-                                }
-                            }
+        VStack {
+            TextField(L10n.string("collections.search"), text: $model.collectionSearch)
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 8)
+            List {
+                Button(L10n.string("collections.newFolder")) {
+                    model.nameDraft = ""
+                    model.namePrompt = .newFolder
+                }
+                ForEach(model.collections.collections) { collection in
+                    Section(collection.name) {
+                        ForEach(filteredSavedRequests(in: collection.id)) { saved in
+                            savedRequestRow(saved)
+                        }
+                    }
+                    .contextMenu {
+                        Button(L10n.string("collections.renameFolder")) {
+                            model.nameDraft = collection.name
+                            model.namePrompt = .renameFolder(collection.id)
+                        }
+                        Button(L10n.string("common.delete"), role: .destructive) {
+                            Task { _ = try? await model.collections.deleteCollection(collection.id) }
+                        }
                     }
                 }
-                .contextMenu {
-                    Button(L10n.string("common.delete"), role: .destructive) {
-                        Task { _ = try? await model.collections.deleteCollection(collection.id) }
+                Section(L10n.string("collections.ungrouped")) {
+                    ForEach(filteredSavedRequests(in: nil)) { saved in
+                        savedRequestRow(saved)
                     }
-                }
-            }
-            Section(L10n.string("collections.ungrouped")) {
-                ForEach(model.collections.savedRequests(in: nil)) { saved in
-                    Button(saved.name) { model.loadSavedRequest(saved) }
                 }
             }
         }
     }
 
     private var evals: some View {
-        List(model.evalRuns.records) { record in
-            Button {
-                model.loadEvalRun(record)
-            } label: {
-                VStack(alignment: .leading) {
-                    Text(record.name ?? L10n.string("eval.untitledRun"))
-                    Text(record.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+        VStack {
+            HStack {
+                TextField(L10n.string("eval.searchCollectionsAria"), text: $model.evalSearch)
+                    .textFieldStyle(.roundedBorder)
+                Button(L10n.string("collections.newFolder")) {
+                    model.nameDraft = ""
+                    model.namePrompt = .newEvalFolder
                 }
             }
-            .buttonStyle(.plain)
-            .contextMenu {
-                Button(L10n.string("eval.exportRunJson")) {
-                    if let file = try? evalRunJSONExportFile(record, providers: model.providers.providers) {
-                        model.export(file)
+            .padding(.horizontal, 8)
+            List {
+                ForEach(model.evalRuns.collections) { collection in
+                    Section(collection.name) {
+                        ForEach(filteredEvalRuns(in: collection.id)) { record in
+                            evalRunRow(record)
+                        }
+                    }
+                    .contextMenu {
+                        Button(L10n.string("eval.renameFolderTitle")) {
+                            model.nameDraft = collection.name
+                            model.namePrompt = .renameEvalFolder(collection.id)
+                        }
+                        Button(L10n.string("common.delete"), role: .destructive) {
+                            Task { try? await model.evalRuns.deleteCollection(collection.id) }
+                        }
                     }
                 }
-                Button(L10n.string("eval.exportMetricsCsv")) {
-                    if let file = try? evalRunCSVExportFile(record, providers: model.providers.providers) {
-                        model.export(file)
+                Section(L10n.string("collections.ungrouped")) {
+                    ForEach(filteredEvalRuns(in: nil)) { record in
+                        evalRunRow(record)
+                    }
+                }
+            }
+        }
+    }
+
+    private func filteredSavedRequests(in collectionId: String?) -> [SavedRequest] {
+        let query = model.collectionSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return model.collections.savedRequests(in: collectionId).filter {
+            query.isEmpty || $0.name.lowercased().contains(query)
+        }
+    }
+
+    private func savedRequestRow(_ saved: SavedRequest) -> some View {
+        Button(saved.name) { model.loadSavedRequest(saved) }
+            .contextMenu {
+                Button(L10n.string("collections.renameRequest")) {
+                    model.nameDraft = saved.name
+                    model.namePrompt = .renameRequest(saved.id)
+                }
+                Menu(L10n.string("collections.folder")) {
+                    Button(L10n.string("collections.ungrouped")) {
+                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
+                    }
+                    ForEach(model.collections.collections) { collection in
+                        Button(collection.name) {
+                            Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
+                        }
                     }
                 }
                 Button(L10n.string("common.delete"), role: .destructive) {
-                    Task { try? await model.evalRuns.remove(record.id) }
+                    Task { try? await model.collections.deleteSavedRequest(saved.id) }
                 }
+            }
+    }
+
+    private func filteredEvalRuns(in collectionId: String?) -> [EvalRunRecord] {
+        let query = model.evalSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return model.evalRuns.records.filter { record in
+            record.collectionId == collectionId
+                && (query.isEmpty || (record.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query))
+        }
+    }
+
+    private func evalRunRow(_ record: EvalRunRecord) -> some View {
+        Button {
+            model.loadEvalRun(record)
+        } label: {
+            VStack(alignment: .leading) {
+                Text(record.name ?? L10n.string("eval.untitledRun"))
+                Text(record.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L10n.string("eval.rename")) {
+                model.nameDraft = record.name ?? ""
+                model.namePrompt = .renameEvalRun(record.id)
+            }
+            Menu(L10n.string("collections.folder")) {
+                Button(L10n.string("collections.ungrouped")) {
+                    Task { try? await model.evalRuns.moveRun(record.id, to: nil) }
+                }
+                ForEach(model.evalRuns.collections) { collection in
+                    Button(collection.name) {
+                        Task { try? await model.evalRuns.moveRun(record.id, to: collection.id) }
+                    }
+                }
+            }
+            Button(L10n.string("eval.exportRunJson")) {
+                if let file = try? evalRunJSONExportFile(record, providers: model.providers.providers) {
+                    model.export(file)
+                }
+            }
+            Button(L10n.string("eval.exportMetricsCsv")) {
+                if let file = try? evalRunCSVExportFile(record, providers: model.providers.providers) {
+                    model.export(file)
+                }
+            }
+            Button(L10n.string("common.delete"), role: .destructive) {
+                Task { try? await model.evalRuns.remove(record.id) }
             }
         }
     }

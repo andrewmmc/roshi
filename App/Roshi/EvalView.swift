@@ -33,7 +33,11 @@ struct EvalView: View {
 
                 Toggle(L10n.string("eval.judge"), isOn: $model.judgeConfig.enabled)
                 if model.judgeConfig.enabled {
-                    TextField(L10n.string("request.model"), text: judgeModelBinding)
+                    TextField(L10n.string("eval.judgeModel"), text: judgeModelBinding)
+                    Text(L10n.string("eval.rubric")).font(.caption).foregroundStyle(.secondary)
+                    TextEditor(text: $model.judgeConfig.rubric)
+                        .frame(minHeight: 64)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
                 }
 
                 ScrollView {
