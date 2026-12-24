@@ -7,6 +7,40 @@ struct ContentView: View {
     @SwiftUI.Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        Group {
+            if model.workspaceReady {
+                workspace
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(L10n.string("navigation.restoringWorkspace"))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(L10n.string("navigation.restoringWorkspace"))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            ToastBanner(store: model.toasts)
+        }
+        .onExitCommand { model.cancelActiveWork() }
+        .id(model.language.language)
+        .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
+        .task { claimCloseTabShortcut() }
+        .background(QuestionMarkShortcut(model: model))
+        .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
+        .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
+        .onChange(of: model.environments.selectedEnvironmentId) { _, _ in
+            model.schedulePersist()
+            model.evalError = nil
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.persistActiveTab() }
+        }
+    }
+
+    private var workspace: some View {
         NavigationSplitView {
             SidebarView(model: model)
         } detail: {
@@ -71,23 +105,6 @@ struct ContentView: View {
             Button(L10n.string("common.discard"), role: .destructive) { model.confirmDiscard() }
         } message: {
             Text(model.discardDescription)
-        }
-        .overlay(alignment: .bottom) {
-            ToastBanner(store: model.toasts)
-        }
-        .onExitCommand { model.cancelActiveWork() }
-        .id(model.language.language)
-        .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
-        .task { claimCloseTabShortcut() }
-        .background(QuestionMarkShortcut(model: model))
-        .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
-        .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
-        .onChange(of: model.environments.selectedEnvironmentId) { _, _ in
-            model.schedulePersist()
-            model.evalError = nil
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.persistActiveTab() }
         }
     }
 

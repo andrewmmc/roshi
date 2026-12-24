@@ -182,6 +182,10 @@ struct SettingsView: View {
 
     private var providers: some View {
         VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.string(providerSettingsTitleKey)).font(.headline)
+                Text(L10n.string(providerSettingsDescriptionKey)).font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
                 Button(L10n.string("common.exportJson")) {
                     if let file = try? providersExportFile(model.providers.providers) { model.export(file) }
@@ -207,7 +211,12 @@ struct SettingsView: View {
                         providerFormEpoch += 1
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(provider.name)
+                            HStack(spacing: 6) {
+                                Text(provider.name)
+                                if !provider.isBuiltIn {
+                                    Text(L10n.string("providers.custom")).foregroundStyle(.secondary)
+                                }
+                            }
                             Text(providerConfigurationSummary(provider))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -249,6 +258,18 @@ struct SettingsView: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var providerSettingsTitleKey: String {
+        if newProvider != nil { return "providers.addCustom" }
+        if model.providers.providers.isEmpty { return "settings.providers" }
+        return "providers.editTitle"
+    }
+
+    private var providerSettingsDescriptionKey: String {
+        if newProvider != nil { return "providers.addDescription" }
+        if model.providers.providers.isEmpty { return "providers.listDescription" }
+        return "providers.editDescription"
     }
 
     private var environments: some View {
@@ -310,6 +331,10 @@ struct SettingsView: View {
 
     private var models: some View {
         VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.string("settings.models")).font(.headline)
+                Text(L10n.string("models.description")).font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
                 ClearableSearchField(title: L10n.string("models.search"), text: $model.modelMarketSearch)
                 Toggle(L10n.string("models.addedOnly"), isOn: $model.modelMarketAddedOnly)

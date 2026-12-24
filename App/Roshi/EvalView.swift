@@ -279,14 +279,16 @@ struct EvalView: View {
             if let metrics = result?.metrics {
                 Text(
                     [
-                        metrics.durationMs.map { durationMetric($0) },
+                        metrics.durationMs.map {
+                            "\(L10n.string("eval.metricDuration")) \(durationMetric($0))"
+                        },
                         metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(durationMetric($0))" },
                         metrics.tokensPerSec.map { tokensPerSecondMetric($0) },
                         metrics.promptTokens.map { "\(L10n.string("eval.metricPrompt")) \(formatCount($0))" },
                         metrics.completionTokens.map { "\(L10n.string("eval.metricCompletion")) \(formatCount($0))" },
                         metrics.responseChars.map { "\(L10n.string("eval.metricChars")) \(formatCount($0))" },
-                        formatCostUsd(metrics.costUsd),
-                        metrics.finishReason,
+                        "\(L10n.string("eval.metricCost")) \(formatCostUsd(metrics.costUsd))",
+                        "\(L10n.string("eval.metricFinish")) \(metrics.finishReason ?? "—")",
                     ].compactMap { $0 }.joined(separator: " · ")
                 )
                 .font(.caption2)
