@@ -177,4 +177,45 @@ import Testing
             store.snapshot.thinkingBudgetTokens
                 == (capabilities.params.thinking?.budget?.min ?? Defaults.thinkingBudgetTokens))
     }
+
+    @Test @MainActor func composerContinuesTurnsAndAlternatesNewMessages() {
+        let store = ComposerStore()
+        store.snapshot.messages = [NormalizedMessage(role: .user, content: "hello")]
+        store.addAlternatingMessage()
+        #expect(store.messages.map(\.role) == [.user, .assistant])
+        store.addAlternatingMessage()
+        #expect(store.messages.map(\.role) == [.user, .assistant, .user])
+        store.appendAssistantTurn("reply")
+        #expect(store.messages.suffix(2).map(\.role) == [.assistant, .user])
+        #expect(store.messages[store.messages.count - 2].content == "reply")
+        #expect(store.messages.last?.content == "")
+    }
+
+    @Test func historyRestoreRecreatesAMissingModelAndWarns() {
+        L10n.language = .en
+        let request = NormalizedRequest(messages: [], model: "gone-model", stream: false)
+        let entry = HistoryEntry(
+            providerId: "openai", providerName: "OpenAI", modelId: "gone-model", request: request, rawRequest: [:])
+        var configured = provider()
+        configured.id = "openai"
+        configured.name = "OpenAI"
+        configured.models = [ProviderModel(id: "gpt-4o", name: "gpt-4o", displayName: "GPT-4o")]
+        let missingModel = resolveHistorySelection(entry, providers: [configured])
+        #expect(missingModel.modelMissing)
+        #expect(missingModel.restoredModel?.id == "gone-model")
+        #expect(missingModel.restoredModel?.source == .manual)
+        #expect(historyRestoreWarning(missingModel)?.key == "history.restoreModelMissing")
+
+        let present = HistoryEntry(
+            providerId: "openai", providerName: "OpenAI", modelId: "gpt-4o", request: request, rawRequest: [:])
+        let kept = resolveHistorySelection(present, providers: [configured])
+        #expect(kept.modelId == "gpt-4o")
+        #expect(kept.restoredModel == nil)
+        #expect(historyRestoreWarning(kept) == nil)
+
+        let missingProvider = resolveHistorySelection(entry, providers: [])
+        #expect(missingProvider.providerMissing)
+        #expect(missingProvider.providerId == nil)
+        #expect(historyRestoreWarning(missingProvider)?.key == "history.restoreProviderMissing")
+    }
 }
