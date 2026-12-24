@@ -89,12 +89,16 @@ public enum L10n {
     }
 
     static func lookup(_ key: String, language: AppLanguage) -> String? {
-        guard let bundle = languageBundle(language) else { return nil }
-        let value = bundle.localizedString(forKey: key, value: missingSentinel, table: "Localizable")
-        return value == missingSentinel ? nil : value
+        if let bundle = languageBundle(language) {
+            let value = bundle.localizedString(forKey: key, value: missingSentinel, table: "Localizable")
+            if value != missingSentinel { return value }
+        }
+        // Some toolchains copy the string catalog instead of compiling it into .lproj folders.
+        return catalogStrings(language)[key]
     }
 
     private static let missingSentinel = "\u{0}roshi.missing"
+    nonisolated(unsafe) private static var catalogCache: [AppLanguage: [String: String]] = [:]
 
     private static func languageBundle(_ language: AppLanguage) -> Bundle? {
         let candidates: [String]
@@ -108,5 +112,41 @@ public enum L10n {
             }
         }
         return nil
+    }
+
+    private static func catalogStrings(_ language: AppLanguage) -> [String: String] {
+        lock.lock()
+        if let cached = catalogCache[language] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let loaded = loadCatalog(language)
+        lock.lock()
+        catalogCache[language] = loaded
+        lock.unlock()
+        return loaded
+    }
+
+    private static func loadCatalog(_ language: AppLanguage) -> [String: String] {
+        guard let url = Bundle.module.url(forResource: "Localizable", withExtension: "xcstrings"),
+            let data = try? Data(contentsOf: url),
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let strings = root["strings"] as? [String: Any]
+        else { return [:] }
+
+        let localizationKey = language == .zhTW ? "zh-Hant" : "en"
+        var result: [String: String] = [:]
+        for (key, entry) in strings {
+            guard let entry = entry as? [String: Any],
+                let localizations = entry["localizations"] as? [String: Any],
+                let unit = localizations[localizationKey] as? [String: Any],
+                let stringUnit = unit["stringUnit"] as? [String: Any],
+                let value = stringUnit["value"] as? String
+            else { continue }
+            result[key] = value
+        }
+        return result
     }
 }
