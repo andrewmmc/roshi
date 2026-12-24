@@ -116,8 +116,22 @@ struct SettingsView: View {
             Section {
                 Text(L10n.string("settings.resetApplicationDescription"))
                     .foregroundStyle(.secondary)
-                Button(L10n.string("providers.resetToDefault")) { presentReset(.providers) }
-                Button(L10n.string("settings.resetEntireApplication"), role: .destructive) { presentReset(.all) }
+                HStack(spacing: 0) {
+                    Button(L10n.string("common.reset"), role: .destructive) { presentReset(.all) }
+                    Menu {
+                        Button(L10n.string("settings.resetEntireApplication"), role: .destructive) {
+                            presentReset(.all)
+                        }
+                        Button(L10n.string("settings.resetProvidersOnly"), role: .destructive) {
+                            presentReset(.providers)
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .menuIndicator(.hidden)
+                    .accessibilityLabel(L10n.string("settings.moreResetOptions"))
+                    .help(L10n.string("settings.moreResetOptions"))
+                }
             } header: {
                 Text(L10n.string("settings.resetApplication"))
             }
@@ -776,8 +790,18 @@ struct ProviderEditor: View {
                 Text(L10n.string("providers.customHeaders")).font(.caption)
                 ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
                     HStack {
-                        TextField(L10n.string("request.customHeaderName"), text: $headers[index].key)
-                        TextField(L10n.string("request.customHeaderValue"), text: $headers[index].value)
+                        TextField(
+                            L10n.string("request.customHeaderName"), text: $headers[index].key,
+                            prompt: Text("x-custom-header")
+                        )
+                        .labelsHidden()
+                        .accessibilityLabel(L10n.string("request.customHeaderName"))
+                        TextField(
+                            L10n.string("request.customHeaderValue"), text: $headers[index].value,
+                            prompt: Text("header-value")
+                        )
+                        .labelsHidden()
+                        .accessibilityLabel(L10n.string("request.customHeaderValue"))
                         Button(role: .destructive) {
                             headers.remove(at: index)
                         } label: {

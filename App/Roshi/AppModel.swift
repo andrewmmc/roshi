@@ -1207,9 +1207,28 @@ enum NamePrompt: Identifiable, Equatable {
     var titleKey: String {
         switch self {
         case .newFolder, .newEvalFolder: "collections.newFolder"
-        case .renameFolder, .renameEvalFolder: "collections.renameFolder"
+        case .renameFolder: "collections.renameFolder"
+        case .renameEvalFolder: "eval.renameFolderTitle"
         case .renameRequest: "collections.renameRequest"
         case .renameEvalRun: "eval.renameRunTitle"
+        }
+    }
+
+    var placeholderKey: String {
+        switch self {
+        case .newFolder, .renameFolder: "collections.folderName"
+        case .renameRequest: "collections.requestName"
+        case .newEvalFolder, .renameEvalFolder: "eval.folderName"
+        case .renameEvalRun: "eval.runName"
+        }
+    }
+
+    var submitKey: String {
+        switch self {
+        case .newFolder: "common.create"
+        case .newEvalFolder: "eval.create"
+        case .renameFolder, .renameRequest: "common.rename"
+        case .renameEvalFolder, .renameEvalRun: "eval.rename"
         }
     }
 }
