@@ -19,6 +19,7 @@ struct RoshiApp: App {
             CommandGroup(replacing: .newItem) {
                 Button(L10n.string("navigation.newTab")) { model.addTab() }
                     .keyboardShortcut("t", modifiers: .command)
+                    .disabled(model.ui.mainView == .eval)
                 Button(L10n.string("navigation.newRequest")) { model.requestNewRequest() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }
@@ -39,17 +40,23 @@ struct RoshiApp: App {
                 .keyboardShortcut(".", modifiers: .command)
                 Button(L10n.string("navigation.cmdDuplicateTab")) { model.duplicateTab() }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
+                    .disabled(model.ui.mainView == .eval)
                 Button(L10n.string("navigation.cmdCloseTab")) { model.closeActiveTab() }
                     .keyboardShortcut("w", modifiers: .command)
+                    .disabled(model.ui.mainView == .eval)
                 Button(L10n.string("navigation.shortcutNextTab")) { model.selectAdjacentTab(1) }
                     .keyboardShortcut(.tab, modifiers: .control)
+                    .disabled(model.ui.mainView == .eval)
                 Button(L10n.string("navigation.shortcutPreviousTab")) { model.selectAdjacentTab(-1) }
                     .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                    .disabled(model.ui.mainView == .eval)
                 Button(L10n.string("navigation.cmdSearchHistory")) {
+                    guard model.ui.mainView != .eval else { return }
                     model.ui.openSidebarSection(.history)
                     model.ui.historySearchFocusGen += 1
                 }
                 .keyboardShortcut("p", modifiers: .command)
+                .disabled(model.ui.mainView == .eval)
                 Button(L10n.string("navigation.cmdCopyResponse")) { model.copyActiveResponse() }
                     .keyboardShortcut("c", modifiers: .option)
             }

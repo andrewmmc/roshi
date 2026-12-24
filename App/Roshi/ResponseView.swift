@@ -9,6 +9,8 @@ private enum RawInspectorTab: String, CaseIterable {
 struct ResponseView: View {
     @Bindable var model: AppModel
     @State private var rawTab: RawInspectorTab = .response
+    @State private var headerTab: RawInspectorTab = .response
+    @State private var followStream = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -67,8 +69,10 @@ struct ResponseView: View {
 
             switch model.responseTab {
             case .chat: chat
-            case .raw: raw
-            case .headers: headerList
+            case .raw:
+                if hasResponseContent { raw } else { responseEmptyState }
+            case .headers:
+                if hasResponseContent { headerList } else { responseEmptyState }
             case .code: code
             }
 
@@ -129,7 +133,7 @@ struct ResponseView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if !transcript.systemPrompt.isEmpty {
                         Text(L10n.string("request.system")).font(.caption).foregroundStyle(.secondary)
-                        renderedMessage(transcript.systemPrompt)
+                        plainMessage(transcript.systemPrompt)
                     }
                     ForEach(Array(transcript.messages.enumerated()), id: \.offset) { _, message in
                         HStack {
@@ -141,7 +145,7 @@ struct ResponseView: View {
                                     .font(.caption)
                             }
                         }
-                        if !message.content.isEmpty { renderedMessage(message.content) }
+                        if !message.content.isEmpty { plainMessage(message.content) }
                         if let attachments = message.attachments, !attachments.isEmpty {
                             ForEach(attachments) { attachment in
                                 Text(attachment.filename).font(.caption).foregroundStyle(.secondary)
@@ -174,18 +178,37 @@ struct ResponseView: View {
                     Color.clear.frame(height: 1).id("chat-bottom")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    ScrollDistanceReader { distance in
+                        followStream = distance <= 48
+                    })
             }
             .onChange(of: transcript.assistantContent) { _, _ in
-                if model.response.isStreaming { proxy.scrollTo("chat-bottom", anchor: .bottom) }
+                if model.response.isStreaming, followStream {
+                    proxy.scrollTo("chat-bottom", anchor: .bottom)
+                }
+            }
+            .onChange(of: model.response.isStreaming) { _, streaming in
+                if streaming { followStream = true }
             }
         }
     }
 
+    private var hasResponseContent: Bool {
+        let transcript = chatTranscript
+        return model.response.isLoading || model.response.error != nil || model.response.sentRequest != nil
+            || model.response.rawResponse != nil || !transcript.messages.isEmpty
+            || !transcript.systemPrompt.isEmpty || !transcript.assistantContent.isEmpty
+    }
+
     private var responseEmptyState: some View {
         let provider = model.providers.selectedProvider
+        let hasProviders = !model.providers.providers.isEmpty
         let needsApiKey =
-            provider == nil || (provider?.apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let needsModel = provider?.models.isEmpty ?? true
+            !hasProviders
+            || (provider != nil
+                && (provider?.apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        let needsModel = provider != nil && (provider?.models.isEmpty ?? false)
         let message: String
         if model.providers.providers.isEmpty {
             message = L10n.string("onboarding.emptyNoProviders")
@@ -223,11 +246,13 @@ struct ResponseView: View {
         }
     }
 
+    private func plainMessage(_ content: String) -> some View {
+        Text(content).textSelection(.enabled)
+    }
+
     @ViewBuilder
     private func renderedMessage(_ content: String) -> some View {
-        if model.response.isStreaming {
-            Text(content).textSelection(.enabled)
-        } else if let markdown = try? AttributedString(
+        if let markdown = try? AttributedString(
             markdown: content,
             options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full))
         {
@@ -289,8 +314,16 @@ struct ResponseView: View {
     private var headerList: some View {
         let safeURL = redactUrlQueryParams(model.response.requestUrl) ?? ""
         let requestHeaders = redactHeaders(model.response.requestHeaders)?.entries ?? []
+        let responseHeaders = model.response.responseHeaders?.entries ?? []
+        let shownHeaders = headerTab == .request ? requestHeaders : responseHeaders
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Picker("", selection: $headerTab) {
+                    Text(L10n.string("response.title")).tag(RawInspectorTab.response)
+                    Text(L10n.string("response.request")).tag(RawInspectorTab.request)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
                 Spacer(minLength: 0)
                 Button(L10n.string("response.exportHeaders")) {
                     model.export(
@@ -306,17 +339,13 @@ struct ResponseView: View {
             }
             ScrollView {
                 VStack(alignment: .leading) {
-                    if !safeURL.isEmpty {
+                    if headerTab == .request, !safeURL.isEmpty {
                         HStack(alignment: .firstTextBaseline) {
                             Text(safeURL).font(.caption).textSelection(.enabled)
                             Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
                         }
                     }
-                    ForEach(requestHeaders, id: \.key) { entry in
-                        headerRow(entry)
-                    }
-                    Divider()
-                    ForEach(model.response.responseHeaders?.entries ?? [], id: \.key) { entry in
+                    ForEach(shownHeaders, id: \.key) { entry in
                         headerRow(entry)
                     }
                 }
@@ -332,6 +361,58 @@ struct ResponseView: View {
             Spacer(minLength: 0)
             Button(L10n.string("common.copyToClipboard")) { model.copyText("\(entry.key): \(entry.value)") }
                 .font(.caption)
+        }
+    }
+
+    private struct ScrollDistanceReader: NSViewRepresentable {
+        var onDistance: (CGFloat) -> Void
+
+        func makeNSView(context: Context) -> ScrollDistanceView {
+            let view = ScrollDistanceView()
+            view.onDistance = onDistance
+            return view
+        }
+
+        func updateNSView(_ view: ScrollDistanceView, context: Context) {
+            view.onDistance = onDistance
+            view.report()
+        }
+    }
+
+    private final class ScrollDistanceView: NSView {
+        var onDistance: ((CGFloat) -> Void)?
+        private var observation: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil {
+                if let observation { NotificationCenter.default.removeObserver(observation) }
+                observation = nil
+            } else {
+                attach()
+            }
+        }
+
+        func report() {
+            guard let scrollView = enclosingScrollView else { return }
+            let documentHeight = scrollView.documentView?.bounds.height ?? 0
+            let visibleMaxY = scrollView.contentView.bounds.maxY
+            onDistance?(max(0, documentHeight - visibleMaxY))
+        }
+
+        private func attach() {
+            if let observation { NotificationCenter.default.removeObserver(observation) }
+            observation = nil
+            guard let scrollView = enclosingScrollView else { return }
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            observation = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.report()
+                }
+            }
+            report()
         }
     }
 

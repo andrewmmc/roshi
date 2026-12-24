@@ -165,6 +165,16 @@ public func interpolateComposerFields(
         missingVariables: unique(missing))
 }
 
+/// Message and follow-up shown when a request or eval still contains unresolved `{{variables}}`.
+public func missingEnvironmentVariablesNotice(
+    names: [String], hasEnvironment: Bool
+) -> (message: String, detail: String) {
+    (
+        L10n.string("request.missingEnvVariables", ["variables": names.joined(separator: ", ")]),
+        L10n.string(hasEnvironment ? "request.missingEnvVarsWithEnv" : "request.missingEnvVarsNoEnv")
+    )
+}
+
 /// True when an environment editor draft differs from the saved environment.
 public func environmentDraftIsDirty(
     original: Environment, name: String, variables: [EnvironmentVariable]

@@ -109,15 +109,15 @@ struct ContentView: View {
                 .labelsHidden()
                 .frame(width: 136)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(model.tabs.tabs) { tab in
-                            let label = tabLabel(tab)
-                            HStack(spacing: 2) {
-                                Button(label) { model.selectTab(tab.id) }
-                                    .buttonStyle(.bordered)
-                                    .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
-                                if model.tabs.tabs.count > 1 {
+                if model.ui.mainView != .eval, model.tabs.tabs.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(model.tabs.tabs) { tab in
+                                let label = tabLabel(tab)
+                                HStack(spacing: 2) {
+                                    Button(label) { model.selectTab(tab.id) }
+                                        .buttonStyle(.bordered)
+                                        .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
                                     Button {
                                         model.requestCloseTab(tab.id)
                                     } label: {
@@ -127,20 +127,22 @@ struct ContentView: View {
                                     .accessibilityLabel(L10n.string("navigation.closeTabNamed", ["label": label]))
                                     .help(L10n.string("navigation.closeTabNamed", ["label": label]))
                                 }
+                                .contextMenu {
+                                    Button(L10n.string("common.delete")) { model.requestCloseTab(tab.id) }
+                                }
                             }
-                            .contextMenu {
-                                Button(L10n.string("common.delete")) { model.requestCloseTab(tab.id) }
+                            Button {
+                                model.addTab()
+                            } label: {
+                                Image(systemName: "plus")
                             }
-                        }
-                        Button {
-                            model.addTab()
-                        } label: {
-                            Image(systemName: "plus")
                         }
                     }
+                    .frame(minWidth: 64, maxWidth: .infinity)
+                    .layoutPriority(-1)
+                } else {
+                    Spacer(minLength: 0)
                 }
-                .frame(minWidth: 64, maxWidth: .infinity)
-                .layoutPriority(-1)
 
                 Button(L10n.string("common.save")) { model.beginSaveRequest() }
                     .layoutPriority(1)

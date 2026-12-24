@@ -38,6 +38,11 @@ struct CommandPaletteView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        if filtered.isEmpty {
+                            Text(L10n.string("navigation.noCommands"))
+                                .foregroundStyle(.secondary)
+                                .padding(12)
+                        }
                         ForEach(Array(filtered.enumerated()), id: \.element.id) { index, command in
                             Button {
                                 run(command)

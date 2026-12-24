@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Eval runner pickers, rating controls, and environment fields stay readable, and the Eval workspace no longer overflows the minimum window size
-- Eval runs interpolate environment variables, keep thinking and effort settings, and refuse to start with missing variables or an empty prompt
+- Eval runs interpolate environment variables, send sampling settings without thinking or effort, and refuse to start with missing variables or an empty prompt
 - Saving an open collection request updates that request instead of creating a duplicate
 - Send stays disabled until a provider, model, and API key are selected, including the keyboard shortcut, and code snippets use the same interpolated, capability-filtered request that is sent
 - Command-Return runs the eval workspace, Command-W closes the request tab, and New Request, Close Tab, history, or a saved request asks before discarding unsaved work
@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Folder search matches folder names, deleting a saved request clears it from open tabs, eval ratings can be cleared, and a finished eval run can be named and filed before it is kept
 - Request tabs are labeled from the first user prompt, history and saved requests show provider, model, and preview details, and the model market keeps added models that are no longer in the catalog
 - Unsupported composer parameters stay visible with the reason they are disabled, and response chat follows a stream and can copy each message
+- Eval mode shows only saved runs, eval requests omit thinking and effort, missing environment variables name the placeholders, and response headers, empty lists, and composer roles match the web app
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

@@ -59,7 +59,7 @@ import Testing
         #expect(curl.contains("curl"))
     }
 
-    @Test func evalRequestInterpolatesVariablesAndKeepsCapabilityParams() throws {
+    @Test func evalRequestInterpolatesVariablesAndOmitsThinkingControls() throws {
         L10n.language = .en
         let environment = Environment(
             name: "dev", variables: [EnvironmentVariable(key: "topic", value: "latency")])
@@ -75,8 +75,10 @@ import Testing
         #expect(prepared.messages.first?.content == "Summarize latency")
         #expect(prepared.effort == "high")
         let request = buildNormalizedRequestForRunner(prepared, modelId: "gpt-5")
-        #expect(request.effort == "high")
-        #expect(request.thinking?.budgetTokens == 2048)
+        #expect(request.effort == nil)
+        #expect(request.thinking == nil)
+        #expect(request.reasoningMode == nil)
+        #expect(request.verbosity == nil)
 
         let missing = prepareEvalSharedRequest(shared, environment: nil)
         #expect(missing == .missingVariables(["topic"]))
