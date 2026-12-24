@@ -63,7 +63,7 @@ struct EvalView: View {
                         model.addEvalRunner(providerId: runnerProviderId, modelId: runnerModelId)
                     }
                     .disabled(runnerProviderId.isEmpty || runnerModelId.isEmpty || model.evalRunning)
-                    if model.evalRunning {
+                    if model.evalRunning || model.evalJudging {
                         Button(L10n.string("eval.stopAll")) { model.cancelEval() }
                     } else {
                         Button(L10n.string("eval.runEval")) { model.runEval() }
