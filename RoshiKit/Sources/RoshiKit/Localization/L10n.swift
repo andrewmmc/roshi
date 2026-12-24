@@ -1,0 +1,112 @@
+import Foundation
+import NaturalLanguage
+
+public enum AppLanguage: String, Codable, CaseIterable, Sendable {
+    case en
+    case zhTW = "zh-TW"
+
+    /// Locale identifier used by system formatters and the `.lproj` bundle name.
+    public var localeIdentifier: String {
+        switch self {
+        case .en: "en"
+        case .zhTW: "zh-Hant"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .en: "English"
+        case .zhTW: "繁體中文"
+        }
+    }
+
+    /// Prefixes matched against preferred system languages, most specific first.
+    static let detectionPrefixes: [(prefix: String, language: AppLanguage)] = [
+        ("zh-hant", .zhTW),
+        ("zh-tw", .zhTW),
+        ("zh-hk", .zhTW),
+        ("zh-mo", .zhTW),
+        ("en", .en),
+    ]
+
+    public static func detect(preferredLanguages: [String] = Locale.preferredLanguages) -> AppLanguage {
+        for language in preferredLanguages {
+            let normalized = language.lowercased().replacingOccurrences(of: "_", with: "-")
+            if let match = detectionPrefixes.first(where: {
+                normalized == $0.prefix || normalized.hasPrefix($0.prefix + "-")
+            }) {
+                return match.language
+            }
+        }
+        return .en
+    }
+}
+
+/// Localized UI strings. Keys are the dotted message keys from the web catalogs,
+/// e.g. `request.reasonThinkingSampling`. Missing keys fall back to English, then to the key itself.
+public enum L10n {
+    nonisolated(unsafe) private static var currentLanguage: AppLanguage = AppLanguage.detect()
+    private static let lock = NSLock()
+
+    public static var language: AppLanguage {
+        get { lock.withLock { currentLanguage } }
+        set { lock.withLock { currentLanguage = newValue } }
+    }
+
+    public static func string(_ key: String, _ args: [String: String] = [:]) -> String {
+        var message = lookup(key, language: language) ?? lookup(key, language: .en) ?? key
+        for (name, value) in args {
+            message = message.replacingOccurrences(of: "{\(name)}", with: value)
+        }
+        return message
+    }
+
+    public static func formatNumber(_ value: Double, language: AppLanguage = L10n.language) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: language.localeIdentifier)
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+    }
+
+    public static func formatDateTime(_ date: Date, language: AppLanguage = L10n.language) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language.localeIdentifier)
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
+    public static func countWords(_ value: String, language: AppLanguage = L10n.language) -> Int {
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = value
+        tokenizer.setLanguage(language == .zhTW ? .traditionalChinese : .english)
+        var count = 0
+        tokenizer.enumerateTokens(in: value.startIndex..<value.endIndex) { _, _ in
+            count += 1
+            return true
+        }
+        return count
+    }
+
+    static func lookup(_ key: String, language: AppLanguage) -> String? {
+        guard let bundle = languageBundle(language) else { return nil }
+        let value = bundle.localizedString(forKey: key, value: missingSentinel, table: "Localizable")
+        return value == missingSentinel ? nil : value
+    }
+
+    private static let missingSentinel = "\u{0}roshi.missing"
+
+    private static func languageBundle(_ language: AppLanguage) -> Bundle? {
+        let candidates: [String]
+        switch language {
+        case .en: candidates = ["en"]
+        case .zhTW: candidates = ["zh-Hant", "zh-hant", "zh_Hant", "zh-TW", "zh-tw"]
+        }
+        for name in candidates {
+            if let path = Bundle.module.path(forResource: name, ofType: "lproj"), let bundle = Bundle(path: path) {
+                return bundle
+            }
+        }
+        return nil
+    }
+}

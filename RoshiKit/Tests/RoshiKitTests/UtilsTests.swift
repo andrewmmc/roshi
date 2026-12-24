@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+
+@testable import RoshiKit
+
+@Suite struct LocalizationTests {
+    @Test func looksUpEnglishAndTraditionalChinese() {
+        let previous = L10n.language
+        defer { L10n.language = previous }
+        L10n.language = .en
+        #expect(L10n.string("common.close") == "Close")
+        L10n.language = .zhTW
+        #expect(L10n.string("common.close") == "關閉")
+        #expect(L10n.string("missing.key") == "missing.key")
+    }
+
+    @Test func substitutesPlaceholders() {
+        let previous = L10n.language
+        defer { L10n.language = previous }
+        L10n.language = .en
+        let text = L10n.string("common.relativeSeconds", ["count": "4"])
+        #expect(text.contains("4"))
+        #expect(!text.contains("{count}"))
+    }
+
+    @Test func detectsLanguageFromPreferredLocales() {
+        #expect(AppLanguage.detect(preferredLanguages: ["zh-Hant-TW", "en"]) == .zhTW)
+        #expect(AppLanguage.detect(preferredLanguages: ["zh-HK"]) == .zhTW)
+        #expect(AppLanguage.detect(preferredLanguages: ["fr-FR", "en-US"]) == .en)
+        #expect(AppLanguage.detect(preferredLanguages: ["ja-JP"]) == .en)
+    }
+}
+
+@Suite struct VariableTests {
+    @Test func extractsAndInterpolates() {
+        #expect(extractVariableReferences("Hi {{ name }} and {{name}} {{other}}") == ["name", "other"])
+        let result = interpolateVariables("Hello {{name}} {{missing}}", variables: ["name": "Ada"])
+        #expect(result.value == "Hello Ada {{missing}}")
+        #expect(result.missingVariables == ["missing"])
+    }
+
+    @Test func masksSecretKeys() {
+        #expect(isSecretVariableKey("OPENAI_API_KEY"))
+        #expect(!isSecretVariableKey("host"))
+        #expect(maskSecretValue("secret") == "••••••")
+        #expect(maskSecretValue("") == "")
+    }
+}
+
+@Suite struct RedactTests {
+    @Test func redactsSensitiveHeadersAndKeys() {
+        let headers: OrderedHeaders = ["Authorization": "Bearer abc", "X-Trace": "1"]
+        #expect(redactHeaders(headers)?["Authorization"] == "REDACTED")
+        #expect(redactHeaders(headers)?["X-Trace"] == "1")
+        #expect(redactUrlQueryParams("https://x.test/v1?key=secret&foo=1") == "https://x.test/v1?key=REDACTED&foo=1")
+        #expect(redactApiKeyInString("url?key=abc%201", apiKey: "abc 1") == "url?key=REDACTED")
+    }
+
+    @Test func exportRedactionScrubsNestedSecrets() {
+        let provider = ProviderConfig(
+            id: "p", name: "OpenAI", type: .openAICompatible, baseUrl: "https://api.openai.com/v1",
+            auth: ProviderAuth(type: .bearer), apiKey: "sk-secret", endpoints: ProviderEndpoints(chat: "/chat"))
+        let payload: JSONValue = [
+            "apiKey": "sk-secret",
+            "url": "https://user:pass@api.example/v1?api_key=sk-secret",
+            "headers": [["key": "Authorization", "value": "Bearer sk-secret"]],
+        ]
+        let redacted = redactExportData(payload, providers: [provider])
+        #expect(redacted["apiKey"]?.stringValue == "REDACTED")
+        #expect(redacted["url"]?.stringValue?.contains("sk-secret") == false)
+        #expect(redacted["headers"]?[0]?["value"]?.stringValue == "REDACTED")
+    }
+}
+
+@Suite struct DiffAndFilterTests {
+    @Test func wordDiffAndSimilarity() {
+        let segments = diffWords("hello world", "hello there")
+        #expect(segments.map(\.op) == [.equal, .insert, .delete])
+        #expect(segments.map(\.value) == ["hello ", "there", "world"])
+        #expect(jaccardSimilarity("a b", "a b") == 1)
+        #expect(jaccardSimilarity("", "") == 1)
+    }
+
+    @Test func jsonTokenizerMarksKeys() {
+        let tokens = tokenizeJson(#"{ "a": "b", "n": 1 }"#)
+        #expect(tokens.contains { $0.type == .key && $0.value == "\"a\"" })
+        #expect(tokens.contains { $0.type == .string && $0.value == "\"b\"" })
+        #expect(tokens.contains { $0.type == .number })
+        let limited = tokenizeJsonWithLimit("{ \"a\": 1, \"b\": 2 }", maxTokens: 2)
+        #expect(limited.truncated)
+    }
+
+    @Test func historyFilters() {
+        let request = NormalizedRequest(
+            messages: [NormalizedMessage(role: .user, content: "Find me")], model: "gpt", stream: false)
+        let ok = HistoryEntry(
+            providerId: "p", providerName: "OpenAI", modelId: "gpt", request: request, rawRequest: [:],
+            createdAt: Date())
+        var bad = ok
+        bad.id = "bad"
+        bad.error = "boom"
+        bad.statusCode = 500
+        let filters = HistoryFilters(searchQuery: "find", status: .success)
+        #expect(filterHistoryEntries([ok, bad], filters: filters).map(\.id) == [ok.id])
+        #expect(buildHistoryModelOptions([ok, bad]) == ["gpt"])
+    }
+}
+
+@Suite struct ExportAndFormatTests {
+    @Test func formatsCountsAndCosts() {
+        #expect(formatCount(1500) == "1.5k")
+        #expect(formatCostUsd(nil) == "—")
+        #expect(formatCostUsd(0) == "$0")
+        #expect(formatCostUsd(1.2) == "$1.20")
+        #expect(
+            estimateCostUsd(
+                pricing: ModelPricing(inputPerMTokens: 1, outputPerMTokens: 2), promptTokens: 1_000_000,
+                completionTokens: 500_000) == 2)
+    }
+
+    @Test func curlAndMime() {
+        let curl = buildCurlCommand(url: "https://x", headers: ["A": "b"], body: ["k": "v"])
+        #expect(curl?.contains("curl -X POST 'https://x'") == true)
+        #expect(guessMimeType("photo.PNG") == "image/png")
+        #expect(isImageMimeType("image/png"))
+        #expect(
+            sortProvidersByName([
+                ProviderConfig(
+                    id: "2", name: "zeta", type: .anthropic, baseUrl: "", auth: ProviderAuth(type: .none), apiKey: "",
+                    endpoints: ProviderEndpoints(chat: "")),
+                ProviderConfig(
+                    id: "1", name: "Alpha", type: .anthropic, baseUrl: "", auth: ProviderAuth(type: .none), apiKey: "",
+                    endpoints: ProviderEndpoints(chat: "")),
+            ]).map(\.name) == ["Alpha", "zeta"])
+    }
+
+    @Test func providerExportRedactsKeys() throws {
+        let provider = ProviderConfig(
+            id: "p", name: "OpenAI", type: .openAICompatible, baseUrl: "https://api.openai.com",
+            auth: ProviderAuth(type: .bearer), apiKey: "sk-live", endpoints: ProviderEndpoints(chat: "/c"))
+        let file = try providersExportFile([provider], now: Date(timeIntervalSince1970: 0))
+        #expect(file.filename == "roshi-providers-1970-01-01.json")
+        #expect(!file.contents.contains("sk-live"))
+        #expect(file.contents.contains("REDACTED"))
+    }
+
+    @Test func tokenEstimateIsPositiveForText() {
+        let count = estimateTokenCount(
+            messages: [NormalizedMessage(role: .user, content: "Hello world")], systemPrompt: "")
+        #expect(count > 0)
+        #expect(estimateTokenCount(messages: [], systemPrompt: "") == 0)
+    }
+}

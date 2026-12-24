@@ -9,7 +9,10 @@ let package = Package(
         .library(name: "RoshiKit", targets: ["RoshiKit"])
     ],
     targets: [
-        .target(name: "RoshiKit"),
+        .target(
+            name: "RoshiKit",
+            resources: [.process("Resources")]
+        ),
         .testTarget(name: "RoshiKitTests", dependencies: ["RoshiKit"]),
     ]
 )
