@@ -13,14 +13,23 @@ struct ResponseView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                Picker("", selection: $model.responseTab) {
-                    Text(L10n.string("response.chat")).tag(ResponseTab.chat)
-                    Text(L10n.string("response.body")).tag(ResponseTab.raw)
-                    Text(L10n.string("response.headers")).tag(ResponseTab.headers)
-                    Text(L10n.string("response.code")).tag(ResponseTab.code)
+                HStack {
+                    Picker("", selection: $model.responseTab) {
+                        Text(L10n.string("response.chat")).tag(ResponseTab.chat)
+                        Text(L10n.string("response.body")).tag(ResponseTab.raw)
+                        Text(L10n.string("response.headers")).tag(ResponseTab.headers)
+                        Text(L10n.string("response.code")).tag(ResponseTab.code)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    if let status = responseStatusLabel {
+                        Text(status)
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: Capsule())
+                    }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
                 HStack {
                     Spacer(minLength: 0)
                     Button(L10n.string("common.copyToClipboard")) { model.copyActiveResponse() }
@@ -94,6 +103,18 @@ struct ResponseView: View {
         ].compactMap { $0 }.joined(separator: " · ")
     }
 
+    private var responseStatusLabel: String? {
+        if model.response.isLoading {
+            return model.response.isStreaming ? L10n.string("response.streaming") : L10n.string("response.sending")
+        }
+        if chatTranscript.interrupted { return L10n.string("response.interrupted") }
+        if model.response.error != nil || (model.response.statusCode ?? 0) >= 400 {
+            return L10n.string("response.error")
+        }
+        if model.response.response != nil { return L10n.string("response.complete") }
+        return nil
+    }
+
     private var chatTranscript: ChatTranscript {
         buildChatTranscript(
             sentRequest: model.response.sentRequest, response: model.response.response,
@@ -103,36 +124,60 @@ struct ResponseView: View {
 
     private var chat: some View {
         let transcript = chatTranscript
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                if !transcript.systemPrompt.isEmpty {
-                    Text(L10n.string("request.system")).font(.caption).foregroundStyle(.secondary)
-                    renderedMessage(transcript.systemPrompt)
-                }
-                ForEach(Array(transcript.messages.enumerated()), id: \.offset) { _, message in
-                    Text(roleLabel(message.role)).font(.caption).foregroundStyle(.secondary)
-                    if !message.content.isEmpty { renderedMessage(message.content) }
-                    if let attachments = message.attachments, !attachments.isEmpty {
-                        ForEach(attachments) { attachment in
-                            Text(attachment.filename).font(.caption).foregroundStyle(.secondary)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !transcript.systemPrompt.isEmpty {
+                        Text(L10n.string("request.system")).font(.caption).foregroundStyle(.secondary)
+                        renderedMessage(transcript.systemPrompt)
+                    }
+                    ForEach(Array(transcript.messages.enumerated()), id: \.offset) { _, message in
+                        HStack {
+                            Text(roleLabel(message.role)).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if message.role == .user, !message.content.isEmpty {
+                                Button(L10n.string("common.copyToClipboard")) { model.copyText(message.content) }
+                                    .buttonStyle(.borderless)
+                                    .font(.caption)
+                            }
+                        }
+                        if !message.content.isEmpty { renderedMessage(message.content) }
+                        if let attachments = message.attachments, !attachments.isEmpty {
+                            ForEach(attachments) { attachment in
+                                Text(attachment.filename).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
-                }
-                if !transcript.assistantContent.isEmpty {
-                    Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
-                    if model.response.isStreaming {
-                        Text(transcript.assistantContent).textSelection(.enabled)
-                    } else {
-                        renderedMessage(transcript.assistantContent)
+                    if !transcript.assistantContent.isEmpty {
+                        HStack {
+                            Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if !model.response.isStreaming {
+                                Button(L10n.string("common.copyToClipboard")) {
+                                    model.copyText(transcript.assistantContent)
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.caption)
+                            }
+                        }
+                        if model.response.isStreaming {
+                            Text(transcript.assistantContent).textSelection(.enabled)
+                        } else {
+                            renderedMessage(transcript.assistantContent)
+                        }
+                    } else if !model.response.isLoading && transcript.messages.isEmpty
+                        && transcript.systemPrompt.isEmpty && model.response.error == nil
+                    {
+                        responseEmptyState
                     }
-                } else if !model.response.isLoading && transcript.messages.isEmpty && transcript.systemPrompt.isEmpty
-                    && model.response.error == nil
-                {
-                    responseEmptyState
+                    if transcript.showLoading { ProgressView() }
+                    Color.clear.frame(height: 1).id("chat-bottom")
                 }
-                if transcript.showLoading { ProgressView() }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .onChange(of: transcript.assistantContent) { _, _ in
+                if model.response.isStreaming { proxy.scrollTo("chat-bottom", anchor: .bottom) }
+            }
         }
     }
 

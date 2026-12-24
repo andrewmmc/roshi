@@ -135,7 +135,7 @@ extension AppModel {
             ) { self.ui.aboutOpen = true },
         ]
 
-        for provider in providers.providers {
+        for provider in sortProvidersByName(providers.providers) {
             commands.append(
                 PaletteCommand(
                     id: "switch-provider-\(provider.id)",

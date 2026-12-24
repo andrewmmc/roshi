@@ -81,20 +81,36 @@ struct EnvironmentPreviewSheet: View {
             Text(
                 L10n.string(
                     "environments.previewDescription",
-                    ["name": preview.environmentName ?? L10n.string("environments.environment")])
+                    [
+                        "name": preview.environmentName
+                            ?? L10n.string("environments.noEnvironmentSelected")
+                    ])
             )
             .foregroundStyle(.secondary)
-            if preview.variables.isEmpty {
-                Text(L10n.string("environments.previewTooltip")).foregroundStyle(.secondary)
+            if !preview.hasPlaceholders {
+                Text(L10n.string("environments.noPlaceholders")).foregroundStyle(.secondary)
+            } else if preview.variables.isEmpty {
+                Text(L10n.string("environments.noVariablesDefined")).foregroundStyle(.secondary)
             } else {
                 List(preview.variables) { variable in
                     HStack {
                         Text(variable.key).font(.headline)
                         Spacer()
                         Text(previewValue(variable)).foregroundStyle(.secondary)
-                        Text(variable.status.rawValue).font(.caption).foregroundStyle(.secondary)
+                        Text(environmentStatusLabel(variable.status))
+                            .font(.caption)
+                            .foregroundStyle(variable.status == .missing ? Color.orange : Color.secondary)
                     }
                 }
+            }
+            if !preview.missingVariables.isEmpty {
+                Text(
+                    L10n.string(
+                        "environments.missingVariables",
+                        ["list": preview.missingVariables.joined(separator: ", ")])
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
             }
             HStack {
                 Spacer()
@@ -110,5 +126,13 @@ struct EnvironmentPreviewSheet: View {
         guard let value = variable.resolvedValue else { return "—" }
         if variable.masked { return maskSecretValue(value) }
         return value.isEmpty ? "—" : value
+    }
+
+    private func environmentStatusLabel(_ status: EnvironmentVariableStatus) -> String {
+        switch status {
+        case .resolved: L10n.string("environments.statusResolved")
+        case .missing: L10n.string("environments.statusMissing")
+        case .unused: L10n.string("environments.statusUnused")
+        }
     }
 }

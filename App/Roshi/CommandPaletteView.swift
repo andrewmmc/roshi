@@ -142,20 +142,27 @@ struct ShortcutsDialog: View {
                 ])
             shortcutSection(
                 L10n.string("navigation.shortcutComposer"),
-                [
-                    ("⌘K", "navigation.shortcutCommandPalette"),
-                    ("⌘P", "navigation.shortcutSearchHistory"),
-                    ("⌘⇧,", "navigation.shortcutSettings"),
-                ])
-            shortcutSection(
-                L10n.string("navigation.shortcutTabs"),
-                [
-                    ("⌘T", "navigation.shortcutNewTab"),
-                    ("⌘W", "navigation.shortcutCloseTab"),
-                    ("⌘⇧D", "navigation.shortcutDuplicateTab"),
-                    ("⌃⇥", "navigation.shortcutNextTab"),
-                    ("⌃⇧⇥", "navigation.shortcutPreviousTab"),
-                ])
+                model.ui.mainView == .eval
+                    ? [
+                        ("⌘K", "navigation.shortcutCommandPalette"),
+                        ("⌘⇧,", "navigation.shortcutSettings"),
+                    ]
+                    : [
+                        ("⌘K", "navigation.shortcutCommandPalette"),
+                        ("⌘P", "navigation.shortcutSearchHistory"),
+                        ("⌘⇧,", "navigation.shortcutSettings"),
+                    ])
+            if model.ui.mainView != .eval {
+                shortcutSection(
+                    L10n.string("navigation.shortcutTabs"),
+                    [
+                        ("⌘T", "navigation.shortcutNewTab"),
+                        ("⌘W", "navigation.shortcutCloseTab"),
+                        ("⌘⇧D", "navigation.shortcutDuplicateTab"),
+                        ("⌃⇥", "navigation.shortcutNextTab"),
+                        ("⌃⇧⇥", "navigation.shortcutPreviousTab"),
+                    ])
+            }
             shortcutSection(
                 L10n.string("navigation.shortcutView"),
                 [

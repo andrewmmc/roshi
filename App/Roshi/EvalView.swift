@@ -18,7 +18,7 @@ struct EvalView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack {
                     Picker(L10n.string("request.provider"), selection: $runnerProviderId) {
-                        ForEach(model.providers.providers) { provider in
+                        ForEach(sortProvidersByName(model.providers.providers)) { provider in
                             Text(provider.name).tag(provider.id)
                         }
                     }
@@ -43,6 +43,9 @@ struct EvalView: View {
                     } else {
                         Button(L10n.string("eval.runEval")) { model.runEval() }
                             .disabled(model.evalRunners.isEmpty)
+                    }
+                    if model.evalJudging {
+                        Text(L10n.string("eval.judging")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     Button(L10n.string("eval.exportRunJson")) { model.exportCurrentEvalRun(csv: false) }
@@ -72,7 +75,7 @@ struct EvalView: View {
                 if model.judgeConfig.enabled {
                     HStack {
                         Picker(L10n.string("eval.judgeProvider"), selection: judgeProviderBinding) {
-                            ForEach(model.providers.providers) { provider in
+                            ForEach(sortProvidersByName(model.providers.providers)) { provider in
                                 Text(provider.name).tag(provider.id)
                             }
                         }
@@ -255,6 +258,35 @@ struct EvalView: View {
         {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(first.label) \(L10n.string("history.vs")) \(second.label)").font(.headline)
+                Text(L10n.string("eval.sideBySideMetrics")).font(.caption).foregroundStyle(.secondary)
+                Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 4) {
+                    GridRow {
+                        Text(L10n.string("eval.metric")).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(first.label)
+                        Text(second.label)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    compareMetric(
+                        "eval.metricDuration", durationLabel(left.metrics.durationMs),
+                        durationLabel(right.metrics.durationMs))
+                    compareMetric(
+                        "eval.metricTtft", durationLabel(left.metrics.ttftMs), durationLabel(right.metrics.ttftMs))
+                    compareMetric(
+                        "eval.metricTokensPerSec", numberLabel(left.metrics.tokensPerSec, decimals: 2),
+                        numberLabel(right.metrics.tokensPerSec, decimals: 2))
+                    compareMetric(
+                        "eval.metricPromptTokens", intLabel(left.metrics.promptTokens),
+                        intLabel(right.metrics.promptTokens))
+                    compareMetric(
+                        "eval.metricCompletionTokens", intLabel(left.metrics.completionTokens),
+                        intLabel(right.metrics.completionTokens))
+                    compareMetric(
+                        "eval.metricCostUsd", numberLabel(left.metrics.costUsd, decimals: 5),
+                        numberLabel(right.metrics.costUsd, decimals: 5))
+                    compareMetric(
+                        "eval.metricChars", intLabel(left.metrics.responseChars), intLabel(right.metrics.responseChars))
+                }
                 Text(
                     L10n.string(
                         "history.similarity",
@@ -273,6 +305,29 @@ struct EvalView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func compareMetric(_ key: String, _ left: String, _ right: String) -> some View {
+        GridRow {
+            Text(L10n.string(key)).frame(maxWidth: .infinity, alignment: .leading)
+            Text(left)
+            Text(right)
+        }
+        .font(.caption.monospaced())
+    }
+
+    private func durationLabel(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return L10n.string("eval.durationMilliseconds", ["value": String(Int(value.rounded()))])
+    }
+
+    private func numberLabel(_ value: Double?, decimals: Int) -> String {
+        guard let value else { return "—" }
+        return String(format: "%.\(decimals)f", value)
+    }
+
+    private func intLabel(_ value: Int?) -> String {
+        value.map(String.init) ?? "—"
     }
 
     private func statusLabel(_ status: EvalRunStatus?) -> String {

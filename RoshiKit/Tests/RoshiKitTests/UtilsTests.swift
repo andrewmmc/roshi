@@ -303,6 +303,49 @@ import Testing
                 ], model: "gpt", stream: false),
             rawRequest: [:], createdAt: Date(timeIntervalSince1970: 0))
         #expect(historyListPreview(entry) == "Second question")
+        let empty = HistoryEntry(
+            id: "empty", providerId: "p", providerName: "OpenAI", modelId: "gpt",
+            request: NormalizedRequest(
+                messages: [NormalizedMessage(role: .user, content: "  ")], model: "gpt", stream: false),
+            rawRequest: [:], createdAt: Date(timeIntervalSince1970: 0))
+        #expect(["No message", "沒有訊息"].contains(historyListPreview(empty)))
+    }
+
+    @Test func requestTabLabelUsesTheFirstUserMessage() {
+        #expect(
+            ["New Request", "新增請求"].contains(
+                requestTabLabel([NormalizedMessage(role: .user, content: "")])))
+        #expect(requestTabLabel([NormalizedMessage(role: .user, content: "Hello")]) == "Hello")
+        let long = String(repeating: "a", count: 30)
+        #expect(
+            requestTabLabel([NormalizedMessage(role: .user, content: long)]) == String(repeating: "a", count: 22) + "…")
+        let padded = String(repeating: "b", count: 20) + "   extra"
+        #expect(
+            requestTabLabel([NormalizedMessage(role: .user, content: padded)]) == String(repeating: "b", count: 20)
+                + "…")
+    }
+
+    @Test func marketAddedOnlyListsSavedModelsMissingFromTheCatalog() {
+        let saved = ProviderModel(id: "local-only", name: "local-only", displayName: "Local")
+        let catalog = ProviderModel(id: "gpt", name: "gpt", displayName: "GPT")
+        let provider = ProviderConfig(
+            id: "openai", name: "OpenAI", type: .openAICompatible, baseUrl: "https://api.openai.com/v1",
+            auth: ProviderAuth(type: .bearer), apiKey: "", endpoints: ProviderEndpoints(chat: "/chat/completions"),
+            models: [saved], isBuiltIn: true)
+        #expect(
+            marketModels(provider: provider, catalog: [catalog], addedOnly: true, query: "").map(\.id) == ["local-only"]
+        )
+        #expect(marketModels(provider: provider, catalog: [catalog], addedOnly: false, query: "").map(\.id) == ["gpt"])
+    }
+
+    @Test func providerConfigurationSummaryReportsModelsAndKey() {
+        let provider = ProviderConfig(
+            id: "openai", name: "OpenAI", type: .openAICompatible, baseUrl: "https://api.openai.com/v1",
+            auth: ProviderAuth(type: .bearer), apiKey: "sk", endpoints: ProviderEndpoints(chat: "/chat/completions"),
+            models: [ProviderModel(id: "gpt", name: "gpt", displayName: "GPT")], isBuiltIn: true)
+        let summary = providerConfigurationSummary(provider)
+        #expect(summary.contains("1 model") || summary.contains("1 個模型"))
+        #expect(summary.contains("API key configured") || summary.contains("已設定 API 金鑰"))
     }
 
     @Test func transportErrorsUseTheWebTimeoutAndNetworkMessages() {

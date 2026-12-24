@@ -112,11 +112,22 @@ struct ContentView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(model.tabs.tabs) { tab in
-                            Button(tab.label.isEmpty ? L10n.string("navigation.newTab") : tab.label) {
-                                model.selectTab(tab.id)
+                            let label = tabLabel(tab)
+                            HStack(spacing: 2) {
+                                Button(label) { model.selectTab(tab.id) }
+                                    .buttonStyle(.bordered)
+                                    .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
+                                if model.tabs.tabs.count > 1 {
+                                    Button {
+                                        model.requestCloseTab(tab.id)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(L10n.string("navigation.closeTabNamed", ["label": label]))
+                                    .help(L10n.string("navigation.closeTabNamed", ["label": label]))
+                                }
                             }
-                            .buttonStyle(.bordered)
-                            .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
                             .contextMenu {
                                 Button(L10n.string("common.delete")) { model.requestCloseTab(tab.id) }
                             }
@@ -147,7 +158,7 @@ struct ContentView: View {
                 toolbarMenu(
                     title: selectedProviderName, accessibility: L10n.string("request.provider"), width: 120
                 ) {
-                    ForEach(model.providers.providers) { provider in
+                    ForEach(sortProvidersByName(model.providers.providers)) { provider in
                         Button(provider.name) {
                             Task { try? await model.providers.selectProvider(provider.id) }
                         }
@@ -159,7 +170,11 @@ struct ContentView: View {
                 }
 
                 toolbarMenu(title: selectedModelName, accessibility: L10n.string("request.model"), width: 180) {
-                    ForEach(model.providers.selectedProvider?.models ?? []) { item in
+                    let models = model.providers.selectedProvider?.models ?? []
+                    if models.isEmpty {
+                        Text(L10n.string("request.noModelsAvailable"))
+                    }
+                    ForEach(models) { item in
                         Button(item.displayName.isEmpty ? item.id : item.displayName) {
                             Task { try? await model.providers.selectModel(item.id) }
                         }
@@ -241,6 +256,11 @@ struct ContentView: View {
 
     private var selectedProviderName: String {
         model.providers.selectedProvider?.name ?? L10n.string("request.provider")
+    }
+
+    private func tabLabel(_ tab: RequestTab) -> String {
+        if tab.id == model.tabs.activeTabId { return requestTabLabel(model.composer.messages) }
+        return tab.label.isEmpty ? L10n.string("navigation.cmdNewRequest") : tab.label
     }
 
     private var selectedModelName: String {

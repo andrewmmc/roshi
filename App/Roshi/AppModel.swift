@@ -39,6 +39,7 @@ final class AppModel {
     var judgeConfig = JudgeConfig(enabled: false, runner: nil, rubric: defaultJudgeRubric)
     var judgeResult: JudgeResult?
     var evalRunning = false
+    var evalJudging = false
     var evalError: String?
     var saveName = ""
     var showSaveDialog = false
@@ -533,7 +534,7 @@ final class AppModel {
         let showDraft = hasComposerDraft
         if showDraft { draftStatus = .saving }
         tabs.updateActive(
-            composer: composer.snapshot, selection: currentSelection(), label: providers.selectedModelId,
+            composer: composer.snapshot, selection: currentSelection(), label: requestTabLabel(composer.messages),
             response: response.snapshot())
         Task {
             do {
@@ -906,8 +907,10 @@ final class AppModel {
             }
             for result in results { evalResults[result.runnerId] = result }
             if judgeConfig.enabled {
+                evalJudging = true
                 judgeResult = await engine.judge(
                     config: judgeConfig, providers: providers, request: prepared, runners: runners, results: results)
+                evalJudging = false
             }
             let record = EvalRunRecord(
                 request: prepared, runners: runners, results: results, judgeConfig: judgeConfig,
@@ -919,6 +922,7 @@ final class AppModel {
                 showEvalSaveDialog = true
             }
             evalRunning = false
+            evalJudging = false
             evalTask = nil
         }
     }

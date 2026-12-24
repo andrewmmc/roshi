@@ -49,6 +49,9 @@ struct ComposerView: View {
             HStack {
                 Toggle(L10n.string("request.stream"), isOn: $composer.snapshot.stream)
                     .disabled(composerLocked || model.providers.selectedCapabilities?.streaming == false)
+                    .help(
+                        model.providers.selectedCapabilities?.streaming == false
+                            ? L10n.string("request.streamUnsupported") : "")
                 Text(
                     L10n.string(
                         "request.tokenEstimate",
@@ -262,18 +265,23 @@ struct ComposerView: View {
                     }
                 }
             }
-            if capabilities?.params.maxTokens?.supported != false {
-                HStack {
-                    Toggle(L10n.string("request.maxTokens"), isOn: enabledBinding(.maxTokens))
-                    TextField("", value: $composer.snapshot.maxTokens, format: .number)
-                        .frame(width: 80)
-                        .disabled(!composer.snapshot.paramEnabled.maxTokens)
-                    if let output = capabilities?.tokenLimits?.output {
-                        Text(L10n.string("request.modelLimit", ["count": String(output)]))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+            let maxTokensEditable = maxTokensSupported(capabilities)
+            HStack {
+                Toggle(L10n.string("request.maxTokens"), isOn: enabledBinding(.maxTokens))
+                    .disabled(!maxTokensEditable)
+                TextField("", value: $composer.snapshot.maxTokens, format: .number)
+                    .frame(width: 80)
+                    .disabled(!maxTokensEditable || !composer.snapshot.paramEnabled.maxTokens)
+                if let output = capabilities?.tokenLimits?.output {
+                    Text(L10n.string("request.modelLimit", ["count": String(output)]))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
+            }
+            if !maxTokensEditable {
+                Text(L10n.string("request.maxTokensUnsupported"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if showsParam(capabilities?.params.topP, capabilities: capabilities) {
                 paramRow(
@@ -281,12 +289,21 @@ struct ComposerView: View {
                     support: capabilities?.params.topP)
             }
             if showsParam(capabilities?.params.topK, capabilities: capabilities) {
-                HStack {
-                    Toggle(L10n.string("request.topK"), isOn: enabledBinding(.topK))
-                    TextField("", value: $composer.snapshot.topK, format: .number)
-                        .frame(width: 80)
-                        .disabled(
-                            !composer.snapshot.paramEnabled.topK || !paramEditable(capabilities?.params.topK))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Toggle(L10n.string("request.topK"), isOn: enabledBinding(.topK))
+                            .disabled(!paramEditable(capabilities?.params.topK))
+                        TextField("", value: $composer.snapshot.topK, format: .number)
+                            .frame(width: 80)
+                            .disabled(
+                                !composer.snapshot.paramEnabled.topK
+                                    || !paramEditable(capabilities?.params.topK))
+                    }
+                    if !paramEditable(capabilities?.params.topK) {
+                        Text(paramDisabledReason(resolvedSupport(capabilities?.params.topK)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             if showsParam(capabilities?.params.frequencyPenalty, capabilities: capabilities) {
@@ -299,32 +316,7 @@ struct ComposerView: View {
                     "request.presencePenalty", enabled: .presencePenalty,
                     value: $composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty)
             }
-            if capabilities == nil || capabilities?.params.thinking != nil {
-                Toggle(
-                    L10n.string("request.thinking"),
-                    isOn: Binding(
-                        get: { composer.snapshot.thinkingEnabled },
-                        set: { enabled in
-                            if enabled, let budget = capabilities?.params.thinking?.budget {
-                                let maxTokens =
-                                    composer.snapshot.paramEnabled.maxTokens
-                                    ? composer.snapshot.maxTokens : budget.defaultMaxTokens
-                                if composer.snapshot.thinkingBudgetTokens < budget.min
-                                    || composer.snapshot.thinkingBudgetTokens >= maxTokens
-                                {
-                                    composer.snapshot.thinkingBudgetTokens = budget.min
-                                }
-                            }
-                            composer.snapshot.thinkingEnabled = enabled
-                        }))
-                if composer.snapshot.thinkingEnabled,
-                    capabilities == nil || capabilities?.params.thinking?.budget != nil
-                {
-                    TextField(
-                        L10n.string("request.thinking"), value: $composer.snapshot.thinkingBudgetTokens,
-                        format: .number)
-                }
-            }
+            thinkingControls(capabilities: capabilities)
             if let effort = capabilities?.params.effort {
                 levelPicker(
                     effort.wireName.hasSuffix("thinkingLevel") ? "request.thinkingLevel" : "request.effort",
@@ -447,14 +439,104 @@ struct ComposerView: View {
         _ key: String, enabled: OptionalParamKey, value: Binding<Double>, support: ParamSupport?
     ) -> some View {
         let editable = paramEditable(support) && composer.snapshot.paramEnabled[enabled]
-        return HStack {
-            Toggle(L10n.string(key), isOn: enabledBinding(enabled))
-                .disabled(!paramEditable(support))
-            Slider(value: value, in: sliderRange(support))
-                .disabled(!editable)
-            Text(value.wrappedValue, format: .number.precision(.fractionLength(2)))
-                .frame(width: 40)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Toggle(L10n.string(key), isOn: enabledBinding(enabled))
+                    .disabled(!paramEditable(support))
+                Slider(value: value, in: sliderRange(support))
+                    .disabled(!editable)
+                Text(value.wrappedValue, format: .number.precision(.fractionLength(2)))
+                    .frame(width: 40)
+            }
+            if !paramEditable(support) {
+                Text(paramDisabledReason(resolvedSupport(support)))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+    }
+
+    private func thinkingControls(capabilities: ModelCapabilities?) -> some View {
+        let thinking = capabilities?.params.thinking
+        let effort = capabilities?.params.effort
+        let usesDefaultAdaptive =
+            thinking?.defaultMode == .adaptive && effort?.wireName == "output_config.effort"
+        let usesDefaultLevel = effort?.wireName.hasSuffix("thinkingLevel") == true
+        let supportsThinking = capabilities == nil || thinking != nil
+        let supportsBudget = thinking?.modes.contains(.enabled) == true && thinking?.budget != nil
+        let adaptiveOnly =
+            supportsThinking && !supportsBudget && thinking?.modes.contains(.adaptive) == true
+        return VStack(alignment: .leading, spacing: 4) {
+            if usesDefaultAdaptive || usesDefaultLevel {
+                Text(
+                    L10n.string(
+                        usesDefaultLevel
+                            ? "request.defaultThinkingLevelNote" : "request.defaultAdaptiveThinkingNote")
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            } else {
+                Toggle(
+                    L10n.string("request.thinking"),
+                    isOn: Binding(
+                        get: { composer.snapshot.thinkingEnabled },
+                        set: { enabled in
+                            if enabled, let budget = thinking?.budget {
+                                let maxTokens =
+                                    composer.snapshot.paramEnabled.maxTokens
+                                    ? composer.snapshot.maxTokens : budget.defaultMaxTokens
+                                if composer.snapshot.thinkingBudgetTokens < budget.min
+                                    || composer.snapshot.thinkingBudgetTokens >= maxTokens
+                                {
+                                    composer.snapshot.thinkingBudgetTokens = budget.min
+                                }
+                            }
+                            composer.snapshot.thinkingEnabled = enabled
+                        })
+                )
+                .disabled(!supportsThinking)
+                .help(supportsThinking ? "" : L10n.string("request.thinkingUnsupported"))
+                if composer.snapshot.thinkingEnabled, supportsBudget, let budget = thinking?.budget {
+                    HStack {
+                        Text(L10n.string("request.budgetTokens"))
+                        TextField(
+                            L10n.string("request.budgetTokens"),
+                            value: $composer.snapshot.thinkingBudgetTokens, format: .number
+                        )
+                        .frame(width: 80)
+                        .onChange(of: composer.snapshot.thinkingBudgetTokens) { _, value in
+                            let maxBudget = thinkingBudgetMax(budget: budget)
+                            let clamped = min(maxBudget, max(budget.min, value))
+                            if clamped != value { composer.snapshot.thinkingBudgetTokens = clamped }
+                        }
+                    }
+                }
+                if adaptiveOnly, composer.snapshot.thinkingEnabled, !usesDefaultAdaptive, !usesDefaultLevel {
+                    Text(L10n.string("request.adaptiveThinkingNote"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func maxTokensSupported(_ capabilities: ModelCapabilities?) -> Bool {
+        guard let capabilities else { return true }
+        return capabilities.params.maxTokens?.supported == true
+    }
+
+    private func thinkingBudgetMax(budget: ThinkingBudget) -> Int {
+        let ceiling =
+            composer.snapshot.paramEnabled.maxTokens
+            ? composer.snapshot.maxTokens : budget.defaultMaxTokens
+        return max(budget.min, ceiling - 1)
+    }
+
+    private func resolvedSupport(_ support: ParamSupport?) -> ParamSupport? {
+        resolveParamSupport(
+            support, effort: composer.snapshot.effort,
+            thinking: ThinkingConfig(
+                enabled: composer.snapshot.thinkingEnabled, budgetTokens: composer.snapshot.thinkingBudgetTokens))
     }
 
     private func levelPicker(_ key: String, selection: Binding<String>, support: LevelSupport) -> some View {
@@ -468,11 +550,7 @@ struct ComposerView: View {
 
     private func showsParam(_ support: ParamSupport?, capabilities: ModelCapabilities?) -> Bool {
         guard capabilities != nil else { return true }
-        guard let support else { return false }
-        switch support {
-        case .supported, .defaultOnly: return true
-        case .unsupported: return false
-        }
+        return support != nil
     }
 
     private func paramEditable(_ support: ParamSupport?) -> Bool {
