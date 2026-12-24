@@ -233,10 +233,12 @@ import Testing
         #expect(store.messages.map(\.role) == [.user, .assistant])
         store.addAlternatingMessage()
         #expect(store.messages.map(\.role) == [.user, .assistant, .user])
+        let generation = store.snapshot.scrollGeneration
         store.appendAssistantTurn("reply")
         #expect(store.messages.suffix(2).map(\.role) == [.assistant, .user])
         #expect(store.messages[store.messages.count - 2].content == "reply")
         #expect(store.messages.last?.content == "")
+        #expect(store.snapshot.scrollGeneration == generation + 1)
     }
 
     @Test func historyRestoreRecreatesAMissingModelAndWarns() {

@@ -37,16 +37,25 @@ struct JsonHighlightView: View {
 
     var body: some View {
         if json.count > jsonHighlightMaxChars {
-            Text(json).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+            plainJSON
         } else {
             let tokenization = tokenizeJsonWithLimit(json, maxTokens: jsonHighlightMaxTokens)
             if tokenization.truncated {
-                Text(json).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                plainJSON
             } else {
                 Text(highlighted(tokenization.tokens))
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
             }
+        }
+    }
+
+    private var plainJSON: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.string("common.highlightingDisabled"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(json).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
         }
     }
 
