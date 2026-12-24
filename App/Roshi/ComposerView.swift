@@ -19,11 +19,16 @@ struct ComposerView: View {
         self.composer = composer ?? model.composer
     }
 
+    private var composerLocked: Bool {
+        model.ui.mainView == .eval && model.evalRunning && composer === model.evalComposer
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(L10n.string("request.systemPrompt"), text: $composer.snapshot.systemPrompt, axis: .vertical)
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
+                .disabled(composerLocked)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -37,12 +42,13 @@ struct ComposerView: View {
                     compatibilitySummary
                     headers
                 }
+                .disabled(composerLocked)
             }
             .frame(minHeight: 180)
 
             HStack {
                 Toggle(L10n.string("request.stream"), isOn: $composer.snapshot.stream)
-                    .disabled(model.providers.selectedCapabilities?.streaming == false)
+                    .disabled(composerLocked || model.providers.selectedCapabilities?.streaming == false)
                 Text(
                     L10n.string(
                         "request.tokenEstimate",
@@ -112,13 +118,14 @@ struct ComposerView: View {
                     Text(L10n.string("request.system")).tag(MessageRole.system)
                 }
                 .frame(width: 140)
+                .disabled(composerLocked)
                 Spacer()
                 Button {
                     model.attachFile(to: index)
                 } label: {
                     Image(systemName: "paperclip")
                 }
-                .disabled(message.role == .assistant)
+                .disabled(composerLocked || message.role == .assistant)
                 .help(
                     message.role == .assistant
                         ? L10n.string("request.assistantAttachmentsOmitted") : L10n.string("request.attachFile"))
@@ -126,19 +133,22 @@ struct ComposerView: View {
                     urlInputIndex = index
                     urlValue = ""
                 }
-                .disabled(message.role == .assistant)
+                .disabled(composerLocked || message.role == .assistant)
                 Button(L10n.string("request.clearMessage")) {
                     pendingMessageAction = .clear(index)
                     confirmMessageAction = true
                 }
                 .disabled(
-                    message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !message.hasAttachments)
+                    composerLocked
+                        || (message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            && !message.hasAttachments)
+                )
                 Button(role: .destructive) {
                     requestDeleteMessage(index, message)
                 } label: {
                     Image(systemName: "trash")
                 }
-                .disabled(composer.messages.count <= 1)
+                .disabled(composerLocked || composer.messages.count <= 1)
                 .help(L10n.string("request.deleteMessage"))
                 .accessibilityLabel(L10n.string("request.deleteMessage"))
             }
@@ -146,6 +156,8 @@ struct ComposerView: View {
                 .font(.body)
                 .frame(minHeight: 72)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                .disabled(composerLocked)
+                .focusable(!composerLocked)
             if let attachments = message.attachments, !attachments.isEmpty {
                 ForEach(attachments) { attachment in
                     HStack {
@@ -339,10 +351,27 @@ struct ComposerView: View {
     private var headers: some View {
         VStack(alignment: .leading) {
             Text(L10n.string("request.headers")).font(.caption).foregroundStyle(.secondary)
+            if !providerHeaders.isEmpty {
+                Text(L10n.string("request.fromProvider")).font(.caption2).foregroundStyle(.secondary)
+                ForEach(providerHeaders, id: \.key) { header in
+                    HStack {
+                        TextField(L10n.string("request.customHeaderName"), text: .constant(header.key))
+                            .disabled(true)
+                        TextField(L10n.string("request.customHeaderValue"), text: .constant(header.value))
+                            .disabled(true)
+                        Image(systemName: "lock")
+                            .foregroundStyle(.secondary)
+                            .help(L10n.string("request.fromProvider"))
+                    }
+                }
+                Text(L10n.string("request.customLabel")).font(.caption2).foregroundStyle(.secondary)
+            }
             ForEach(Array(composer.snapshot.customHeaders.enumerated()), id: \.element.id) { index, _ in
                 HStack {
                     TextField(L10n.string("request.customHeaderName"), text: headerKey(index))
+                        .disabled(composerLocked)
                     TextField(L10n.string("request.customHeaderValue"), text: headerValue(index))
+                        .disabled(composerLocked)
                     Button(role: .destructive) {
                         composer.snapshot.customHeaders.remove(at: index)
                     } label: {
@@ -355,6 +384,18 @@ struct ComposerView: View {
             Button(L10n.string("request.addHeader")) {
                 composer.snapshot.customHeaders.append(HeaderEntry())
             }
+        }
+    }
+
+    private var providerHeaders: [(key: String, value: String)] {
+        guard let provider = model.providers.selectedProvider else { return [] }
+        let built = adapter(for: provider, model: model.providers.selectedModelId)
+            .buildRequestHeaders(provider, customHeaders: provider.customHeaders)
+        return built.entries.map {
+            (
+                key: $0.key,
+                value: maskComposerHeaderValue($0.key, $0.value, apiKey: provider.apiKey)
+            )
         }
     }
 
@@ -421,7 +462,7 @@ struct ComposerView: View {
         Binding(
             get: { composer.messages.indices.contains(index) ? composer.messages[index].role : .user },
             set: { role in
-                guard composer.messages.indices.contains(index) else { return }
+                guard !composerLocked, composer.messages.indices.contains(index) else { return }
                 var message = composer.messages[index]
                 message.role = role
                 composer.updateMessage(at: index, message)
@@ -432,7 +473,7 @@ struct ComposerView: View {
         Binding(
             get: { composer.messages.indices.contains(index) ? composer.messages[index].content : "" },
             set: { text in
-                guard composer.messages.indices.contains(index) else { return }
+                guard !composerLocked, composer.messages.indices.contains(index) else { return }
                 var message = composer.messages[index]
                 message.content = text
                 composer.updateMessage(at: index, message)
@@ -446,7 +487,7 @@ struct ComposerView: View {
                     ? composer.snapshot.customHeaders[index].key : ""
             },
             set: { value in
-                guard composer.snapshot.customHeaders.indices.contains(index) else { return }
+                guard !composerLocked, composer.snapshot.customHeaders.indices.contains(index) else { return }
                 composer.snapshot.customHeaders[index].key = value
             })
     }
@@ -458,7 +499,7 @@ struct ComposerView: View {
                     ? composer.snapshot.customHeaders[index].value : ""
             },
             set: { value in
-                guard composer.snapshot.customHeaders.indices.contains(index) else { return }
+                guard !composerLocked, composer.snapshot.customHeaders.indices.contains(index) else { return }
                 composer.snapshot.customHeaders[index].value = value
             })
     }

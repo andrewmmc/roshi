@@ -189,7 +189,7 @@ struct SettingsView: View {
     }
 
     private var models: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 TextField(L10n.string("models.search"), text: $model.modelMarketSearch)
                     .textFieldStyle(.roundedBorder)
@@ -197,32 +197,44 @@ struct SettingsView: View {
                 Button(L10n.string("models.refreshCatalog")) { Task { await model.refreshCatalog() } }
                 if model.catalog.status == .loading { ProgressView() }
             }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    providerChip(id: nil, title: L10n.string("common.all"))
+                    ForEach(sortProvidersByName(model.providers.providers)) { provider in
+                        providerChip(id: provider.id, title: provider.name)
+                    }
+                }
+            }
             if let error = model.catalog.error {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
+            if marketProviders.isEmpty {
+                Text(L10n.string("models.noProvidersConfigured")).foregroundStyle(.secondary)
+            }
             List {
                 ForEach(marketProviders) { provider in
-                    Section(provider.name) {
-                        ForEach(marketModels(for: provider)) { item in
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(item.displayName)
-                                    Text(item.id).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if provider.models.contains(where: { $0.id == item.id }) {
-                                    Button(L10n.string("common.delete")) {
-                                        Task {
-                                            try? await model.providers.removeModel(
-                                                providerId: provider.id, modelId: item.id)
-                                        }
-                                    }
-                                } else {
-                                    Button(L10n.string("providers.addModel")) {
-                                        Task {
-                                            try? await model.providers.addModel(providerId: provider.id, model: item)
-                                        }
-                                    }
+                    Section {
+                        let items = marketModels(for: provider)
+                        if items.isEmpty {
+                            Text(
+                                provider.models.isEmpty && !provider.isBuiltIn
+                                    ? L10n.string("models.noModelsDefined") : L10n.string("models.noModelsMatch")
+                            )
+                            .foregroundStyle(.secondary)
+                        }
+                        ForEach(items) { item in
+                            marketRow(provider: provider, item: item)
+                        }
+                    } header: {
+                        HStack {
+                            Text(provider.name)
+                            if !provider.isBuiltIn {
+                                Text(L10n.string("providers.custom")).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !provider.isBuiltIn {
+                                Button(L10n.string("providers.edit")) {
+                                    model.ui.openProviderSettings(providerId: provider.id)
                                 }
                             }
                         }
@@ -234,14 +246,61 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    private func providerChip(id: String?, title: String) -> some View {
+        let selected = model.ui.settingsModelsProviderId == id
+        return Button(title) { model.ui.settingsModelsProviderId = id }
+            .buttonStyle(.bordered)
+            .tint(selected ? Color.accentColor : Color.secondary)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func marketRow(provider: ProviderConfig, item: ProviderModel) -> some View {
+        let capabilities = marketModelCapabilities(provider: provider, model: item)
+        let added = provider.models.contains(where: { $0.id == item.id })
+        return HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.displayName.isEmpty ? item.id : item.displayName)
+                Text(item.id).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    if let context = formatContextTokens(capabilities.tokenLimits?.context) {
+                        Text(L10n.string("models.contextTokens", ["value": context]))
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    ForEach(capabilities.inputModalities, id: \.self) { modality in
+                        if let key = marketModalityLabelKey(modality) {
+                            Text(L10n.string(key)).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            Spacer()
+            if added {
+                Button(L10n.string("common.delete")) {
+                    Task {
+                        try? await model.providers.removeModel(providerId: provider.id, modelId: item.id)
+                    }
+                }
+            } else if provider.isBuiltIn {
+                Button(L10n.string("providers.addModel")) {
+                    Task { try? await model.providers.addModel(providerId: provider.id, model: item) }
+                }
+            }
+        }
+    }
+
     private var marketProviders: [ProviderConfig] {
-        let builtIn = model.providers.providers.filter(\.isBuiltIn)
-        guard let id = model.ui.settingsModelsProviderId else { return builtIn }
-        return builtIn.filter { $0.id == id }
+        let sorted = sortProvidersByName(model.providers.providers)
+        guard let id = model.ui.settingsModelsProviderId else { return sorted }
+        return sorted.filter { $0.id == id }
     }
 
     private func marketModels(for provider: ProviderConfig) -> [ProviderModel] {
-        filterModelsBySearch(model.catalog.models(forProvider: provider.name), query: model.modelMarketSearch)
+        let source =
+            provider.isBuiltIn ? model.catalog.models(forProvider: provider.name) : provider.models
+        return filterModelsBySearch(source, query: model.modelMarketSearch)
             .filter { item in
                 !model.modelMarketAddedOnly || provider.models.contains(where: { $0.id == item.id })
             }
@@ -449,7 +508,7 @@ struct EnvironmentEditor: View {
     var body: some View {
         VStack(alignment: .leading) {
             TextField(L10n.string("common.name"), text: $name)
-            ForEach(Array(variables.enumerated()), id: \.element.id) { index, _ in
+            ForEach(Array(variables.enumerated()), id: \.element.id) { index, variable in
                 HStack {
                     TextField(L10n.string("environments.key"), text: $variables[index].key)
                         .textFieldStyle(.roundedBorder)
@@ -457,6 +516,13 @@ struct EnvironmentEditor: View {
                     TextField(L10n.string("common.value"), text: $variables[index].value)
                         .textFieldStyle(.roundedBorder)
                         .frame(minWidth: 160, maxWidth: .infinity)
+                    Button(role: .destructive) {
+                        variables.removeAll { $0.id == variable.id }
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .help(L10n.string("environments.removeVariable"))
+                    .accessibilityLabel(L10n.string("environments.removeVariable"))
                 }
                 .frame(maxWidth: .infinity)
             }

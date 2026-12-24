@@ -229,4 +229,66 @@ import Testing
             #expect(summary[3].value == nil)
         }
     }
+
+    @Test func chatTranscriptUsesTheSentRequestInsteadOfLaterComposerEdits() {
+        let sent = NormalizedRequest(
+            messages: [
+                NormalizedMessage(role: .user, content: "Original prompt"),
+                NormalizedMessage(role: .assistant, content: "Earlier reply"),
+                NormalizedMessage(role: .user, content: "   "),
+            ],
+            model: "gpt", stream: true, systemPrompt: "Be brief")
+        let transcript = buildChatTranscript(
+            sentRequest: sent,
+            response: NormalizedResponse(
+                id: "r", model: "gpt", content: "Final reply", finishReason: "stop", usage: nil),
+            streamingContent: "partial", isStreaming: false, isLoading: false, rawResponse: nil)
+        #expect(transcript.systemPrompt == "Be brief")
+        #expect(transcript.messages.map(\.content) == ["Original prompt", "Earlier reply"])
+        #expect(transcript.assistantContent == "Final reply")
+        #expect(!transcript.showLoading)
+        #expect(!transcript.interrupted)
+
+        let streaming = buildChatTranscript(
+            sentRequest: sent, response: nil, streamingContent: "", isStreaming: true, isLoading: true, rawResponse: nil
+        )
+        #expect(streaming.showLoading)
+        #expect(streaming.assistantContent.isEmpty)
+    }
+
+    @Test func interruptedResponsesNeedPartialContentAndTheInterruptedFlag() {
+        let raw: JSONValue = ["interrupted": true, "streamError": "closed"]
+        #expect(isInterruptedResponse(rawResponse: raw, content: "partial"))
+        #expect(!isInterruptedResponse(rawResponse: raw, content: ""))
+        #expect(!isInterruptedResponse(rawResponse: ["interrupted": false], content: "partial"))
+        let transcript = buildChatTranscript(
+            sentRequest: nil,
+            response: NormalizedResponse(id: "", model: "gpt", content: "partial", finishReason: nil, usage: nil),
+            streamingContent: "", isStreaming: false, isLoading: false, rawResponse: raw)
+        #expect(transcript.interrupted)
+    }
+
+    @Test func tabOpenChecksTheTabCapBeforeAnInFlightRequest() {
+        #expect(requestTabOpenBlock(tabCount: 8, isLoading: true) == .limit)
+        #expect(requestTabOpenBlock(tabCount: 7, isLoading: true) == .running)
+        #expect(requestTabOpenBlock(tabCount: 7, isLoading: false) == nil)
+    }
+
+    @Test func modelMarketBadgesAndHeaderMaskingMatchTheWebClient() {
+        #expect(formatContextTokens(nil) == nil)
+        #expect(formatContextTokens(0) == nil)
+        #expect(formatContextTokens(512) == "512")
+        #expect(formatContextTokens(128_000) == "128K")
+        #expect(formatContextTokens(1_000_000) == "1M")
+        #expect(formatContextTokens(1_050_000) == "1.1M")
+        #expect(marketModalityLabelKey(.text) == nil)
+        #expect(marketModalityLabelKey(.image) == "models.modalityImage")
+        #expect(
+            maskComposerHeaderValue("Authorization", "Bearer sk-secret-key", apiKey: "sk-secret-key")
+                == "Bearer sk-s••••••••")
+        #expect(maskComposerHeaderValue("Authorization", "Bearer sk-secret-key", apiKey: nil) == "")
+        #expect(maskComposerHeaderValue("x-api-key", "short", apiKey: "short") == "••••••••")
+        #expect(maskComposerHeaderValue("Content-Type", "application/json", apiKey: "sk") == "application/json")
+        #expect(maskSecretForDisplay("sk-secret-key") == "sk-s••••••••ey")
+    }
 }

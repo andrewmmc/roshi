@@ -28,7 +28,21 @@ struct ResponseView: View {
                 }
             }
 
-            if let error = model.response.error {
+            if chatTranscript.interrupted {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.string("response.responseInterrupted")).font(.callout.weight(.medium))
+                    if let detail = model.response.errorDetail {
+                        Text(detail).font(.caption).textSelection(.enabled)
+                    }
+                    if let raw = model.response.rawResponse {
+                        Text(raw.prettyPrinted())
+                            .font(.system(.caption2, design: .monospaced))
+                            .textSelection(.enabled)
+                            .lineLimit(8)
+                    }
+                }
+                .foregroundStyle(.orange)
+            } else if let error = model.response.error {
                 Text(error).foregroundStyle(.red)
                 if let detail = model.response.errorDetail { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
@@ -74,26 +88,53 @@ struct ResponseView: View {
         ].compactMap { $0 }.joined(separator: " · ")
     }
 
+    private var chatTranscript: ChatTranscript {
+        buildChatTranscript(
+            sentRequest: model.response.sentRequest, response: model.response.response,
+            streamingContent: model.response.streamingContent, isStreaming: model.response.isStreaming,
+            isLoading: model.response.isLoading, rawResponse: model.response.rawResponse)
+    }
+
     private var chat: some View {
-        ScrollView {
+        let transcript = chatTranscript
+        return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(model.composer.messages.enumerated()), id: \.offset) { _, message in
-                    if !message.content.isEmpty {
-                        Text(message.role.rawValue).font(.caption).foregroundStyle(.secondary)
-                        renderedMessage(message.content)
+                if !transcript.systemPrompt.isEmpty {
+                    Text(L10n.string("request.system")).font(.caption).foregroundStyle(.secondary)
+                    renderedMessage(transcript.systemPrompt)
+                }
+                ForEach(Array(transcript.messages.enumerated()), id: \.offset) { _, message in
+                    Text(roleLabel(message.role)).font(.caption).foregroundStyle(.secondary)
+                    if !message.content.isEmpty { renderedMessage(message.content) }
+                    if let attachments = message.attachments, !attachments.isEmpty {
+                        ForEach(attachments) { attachment in
+                            Text(attachment.filename).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
-                if model.response.isStreaming || !model.response.streamingContent.isEmpty {
-                    Text(model.response.streamingContent).textSelection(.enabled)
-                } else if let content = model.response.response?.content, !content.isEmpty {
+                if !transcript.assistantContent.isEmpty {
                     Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
-                    renderedMessage(content)
-                } else if !model.response.isLoading {
+                    if model.response.isStreaming {
+                        Text(transcript.assistantContent).textSelection(.enabled)
+                    } else {
+                        renderedMessage(transcript.assistantContent)
+                    }
+                } else if !model.response.isLoading && transcript.messages.isEmpty && transcript.systemPrompt.isEmpty
+                    && model.response.error == nil
+                {
                     Text(L10n.string("onboarding.emptyWriteMessage")).foregroundStyle(.secondary)
                 }
-                if model.response.isLoading { ProgressView() }
+                if transcript.showLoading { ProgressView() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func roleLabel(_ role: MessageRole) -> String {
+        switch role {
+        case .user: L10n.string("request.user")
+        case .assistant: L10n.string("request.assistant")
+        case .system: L10n.string("request.system")
         }
     }
 
