@@ -529,13 +529,30 @@ struct ResponseView: View {
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 120, alignment: .leading)
                 .textSelection(.enabled)
+            headerCopyButton(
+                text: entry.key,
+                label:
+                    "\(L10n.string("common.copyToClipboard")) \(L10n.string("common.name")) \(entry.key)")
             Text(entry.value)
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
-            Spacer(minLength: 0)
-            Button(L10n.string("common.copyToClipboard")) { model.copyText("\(entry.key): \(entry.value)") }
-                .font(.caption)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            headerCopyButton(
+                text: entry.value,
+                label:
+                    "\(L10n.string("common.copyToClipboard")) \(L10n.string("common.value")) \(entry.key)")
         }
+    }
+
+    private func headerCopyButton(text: String, label: String) -> some View {
+        Button {
+            model.copyText(text)
+        } label: {
+            Image(systemName: "doc.on.doc")
+        }
+        .buttonStyle(.borderless)
+        .help(L10n.string("common.copyToClipboard"))
+        .accessibilityLabel(label)
     }
 
     private struct ScrollDistanceReader: NSViewRepresentable {
@@ -616,10 +633,7 @@ struct ResponseView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack {
-                    Button(L10n.string("common.copyToClipboard")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(snippet, forType: .string)
-                    }
+                    Button(L10n.string("common.copyToClipboard")) { model.copyText(snippet) }
                     Button(L10n.string("response.exportCodeSnippet")) { model.exportGeneratedCode() }
                 }
             }
