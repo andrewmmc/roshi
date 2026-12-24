@@ -1,5 +1,39 @@
 import Foundation
 
+public func historyListPreview(_ entry: HistoryEntry) -> String {
+    let lastUser = entry.request.messages.reversed().first {
+        $0.role == .user && !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    let preview = lastUser?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if preview.isEmpty { return entry.modelId }
+    return String(preview.prefix(80))
+}
+
+public func classifiedTransportError(_ error: Error) -> (message: String, detail: String)? {
+    let nsError = error as NSError
+    let message = error.localizedDescription
+    if nsError.domain == NSURLErrorDomain, nsError.code == URLError.timedOut.rawValue {
+        return (L10n.string("request.timedOut"), L10n.string("request.timeoutDetail"))
+    }
+    let networkCodes: Set<Int> = [
+        URLError.notConnectedToInternet.rawValue, URLError.networkConnectionLost.rawValue,
+        URLError.cannotFindHost.rawValue, URLError.cannotConnectToHost.rawValue, URLError.dnsLookupFailed.rawValue,
+        URLError.secureConnectionFailed.rawValue,
+    ]
+    let lowered = message.lowercased()
+    let likelyNetwork =
+        (nsError.domain == NSURLErrorDomain && networkCodes.contains(nsError.code))
+        || ["network connection was lost", "could not connect", "hostname could not be found", "not connected"]
+            .contains { lowered.contains($0) }
+    if likelyNetwork {
+        return (
+            L10n.string("request.networkError"),
+            [message, L10n.string("request.networkErrorDetail")].joined(separator: " ")
+        )
+    }
+    return nil
+}
+
 public func formatCount(_ n: Int) -> String {
     if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1_000_000) }
     if n >= 1_000 { return String(format: "%.1fk", Double(n) / 1_000) }

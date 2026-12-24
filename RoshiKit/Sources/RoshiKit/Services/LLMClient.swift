@@ -101,7 +101,8 @@ public struct LLMClient: Sendable {
         urlRequest.httpMethod = "POST"
         urlRequest.httpBody = Data(body.serialized().utf8)
         for entry in headers { urlRequest.setValue(entry.value, forHTTPHeaderField: entry.key) }
-        urlRequest.timeoutInterval = options.timeout
+        urlRequest.timeoutInterval =
+            request.stream ? options.timeout + options.streamIdleTimeout : options.timeout
 
         let started = Date()
         let (bytes, response) = try await session.bytes(for: urlRequest)
@@ -126,7 +127,7 @@ public struct LLMClient: Sendable {
         }
 
         if request.stream {
-            return try await handleStream(
+            return try await streamWithIdleTimeout(
                 bytes, adapter: adapter, body: body, headers: headers, responseHeaders: responseHeaders,
                 requestUrl: logUrl, started: started, status: http.statusCode, idleTimeout: options.streamIdleTimeout,
                 onStreamChunk: onStreamChunk)
@@ -154,10 +155,51 @@ public struct LLMClient: Sendable {
             warning: responseError)
     }
 
-    private func handleStream(
+    private func streamWithIdleTimeout(
         _ bytes: URLSession.AsyncBytes, adapter: any ProviderAdapter, body: JSONValue, headers: OrderedHeaders,
         responseHeaders: OrderedHeaders, requestUrl: String, started: Date, status: Int, idleTimeout: TimeInterval,
         onStreamChunk: (@Sendable (NormalizedStreamChunk) -> Void)?
+    ) async throws -> SendRequestResult {
+        let clock = StreamIdleClock()
+        return try await withThrowingTaskGroup(of: SendRequestResult.self) { group in
+            group.addTask {
+                try await self.handleStream(
+                    bytes, adapter: adapter, body: body, headers: headers, responseHeaders: responseHeaders,
+                    requestUrl: requestUrl, started: started, status: status, clock: clock,
+                    onStreamChunk: onStreamChunk)
+            }
+            group.addTask {
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .milliseconds(200))
+                    if clock.isIdle(for: idleTimeout) { throw StreamIdleExpired() }
+                }
+                throw CancellationError()
+            }
+            do {
+                guard let result = try await group.next() else { throw CancellationError() }
+                group.cancelAll()
+                return result
+            } catch is StreamIdleExpired {
+                clock.markExpired()
+                group.cancelAll()
+                do {
+                    if let result = try await group.next() { return result }
+                } catch {
+                    throw error
+                }
+                throw RequestError(
+                    message: L10n.string("request.streamIdleTimeout"), status: status,
+                    rawResponse: ["interrupted": true],
+                    rawRequest: body, requestHeaders: headers, responseHeaders: responseHeaders, requestUrl: requestUrl,
+                    durationMs: Int((Date().timeIntervalSince(started) * 1000).rounded()))
+            }
+        }
+    }
+
+    private func handleStream(
+        _ bytes: URLSession.AsyncBytes, adapter: any ProviderAdapter, body: JSONValue, headers: OrderedHeaders,
+        responseHeaders: OrderedHeaders, requestUrl: String, started: Date, status: Int,
+        clock: StreamIdleClock, onStreamChunk: (@Sendable (NormalizedStreamChunk) -> Void)?
     ) async throws -> SendRequestResult {
         var parser = SSEParser()
         var pending = Data()
@@ -171,11 +213,10 @@ public struct LLMClient: Sendable {
         var truncated = false
         var terminal = false
         var failure: String?
-        var lastActivity = Date()
 
         func consume(_ payloads: [String]) {
             for data in payloads {
-                lastActivity = Date()
+                clock.touch()
                 if data == "[DONE]" {
                     terminal = true
                     continue
@@ -209,8 +250,15 @@ public struct LLMClient: Sendable {
 
         do {
             for try await byte in bytes {
-                if Task.isCancelled { throw CancellationError() }
-                if Date().timeIntervalSince(lastActivity) > idleTimeout {
+                if Task.isCancelled || clock.expired {
+                    failure =
+                        clock.expired
+                        ? L10n.string("request.streamIdleTimeout") : L10n.string("request.cancelled")
+                    if !clock.expired { throw CancellationError() }
+                    break
+                }
+                clock.touch()
+                if clock.expired {
                     failure = L10n.string("request.streamIdleTimeout")
                     break
                 }
@@ -227,9 +275,17 @@ public struct LLMClient: Sendable {
                 consume(parser.finish())
             }
         } catch is CancellationError {
-            throw CancellationError()
+            if clock.expired {
+                failure = L10n.string("request.streamIdleTimeout")
+            } else {
+                throw CancellationError()
+            }
         } catch {
-            failure = error.localizedDescription
+            if clock.expired {
+                failure = L10n.string("request.streamIdleTimeout")
+            } else {
+                failure = error.localizedDescription
+            }
         }
 
         if failure == nil, !terminal { failure = L10n.string("request.streamEndedEarly") }
@@ -253,6 +309,38 @@ public struct LLMClient: Sendable {
         return SendRequestResult(
             response: response, rawRequest: body, rawResponse: .object(raw), requestUrl: requestUrl,
             requestHeaders: headers, responseHeaders: responseHeaders, durationMs: durationMs, statusCode: status)
+    }
+}
+
+private struct StreamIdleExpired: Error {}
+
+private final class StreamIdleClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = Date()
+    private var didExpire = false
+
+    var expired: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return didExpire
+    }
+
+    func touch() {
+        lock.lock()
+        last = Date()
+        lock.unlock()
+    }
+
+    func isIdle(for timeout: TimeInterval) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return Date().timeIntervalSince(last) > timeout
+    }
+
+    func markExpired() {
+        lock.lock()
+        didExpire = true
+        lock.unlock()
     }
 }
 

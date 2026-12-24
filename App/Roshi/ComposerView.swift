@@ -247,6 +247,20 @@ struct ComposerView: View {
                 paramRow(
                     "request.temperature", enabled: .temperature, value: $composer.snapshot.temperature,
                     support: capabilities?.params.temperature)
+                if paramEditable(capabilities?.params.temperature) {
+                    HStack {
+                        ForEach(temperaturePresets, id: \.value) { preset in
+                            Button(L10n.string(preset.label)) {
+                                composer.setParamEnabled(.temperature, true)
+                                let range = sliderRange(capabilities?.params.temperature)
+                                composer.snapshot.temperature = min(
+                                    range.upperBound, max(range.lowerBound, preset.value))
+                            }
+                            .help(L10n.string(preset.title))
+                            .disabled(composerLocked)
+                        }
+                    }
+                }
             }
             if capabilities?.params.maxTokens?.supported != false {
                 HStack {
@@ -254,6 +268,11 @@ struct ComposerView: View {
                     TextField("", value: $composer.snapshot.maxTokens, format: .number)
                         .frame(width: 80)
                         .disabled(!composer.snapshot.paramEnabled.maxTokens)
+                    if let output = capabilities?.tokenLimits?.output {
+                        Text(L10n.string("request.modelLimit", ["count": String(output)]))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             if showsParam(capabilities?.params.topP, capabilities: capabilities) {
@@ -281,7 +300,23 @@ struct ComposerView: View {
                     value: $composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty)
             }
             if capabilities == nil || capabilities?.params.thinking != nil {
-                Toggle(L10n.string("request.thinking"), isOn: $composer.snapshot.thinkingEnabled)
+                Toggle(
+                    L10n.string("request.thinking"),
+                    isOn: Binding(
+                        get: { composer.snapshot.thinkingEnabled },
+                        set: { enabled in
+                            if enabled, let budget = capabilities?.params.thinking?.budget {
+                                let maxTokens =
+                                    composer.snapshot.paramEnabled.maxTokens
+                                    ? composer.snapshot.maxTokens : budget.defaultMaxTokens
+                                if composer.snapshot.thinkingBudgetTokens < budget.min
+                                    || composer.snapshot.thinkingBudgetTokens >= maxTokens
+                                {
+                                    composer.snapshot.thinkingBudgetTokens = budget.min
+                                }
+                            }
+                            composer.snapshot.thinkingEnabled = enabled
+                        }))
                 if composer.snapshot.thinkingEnabled,
                     capabilities == nil || capabilities?.params.thinking?.budget != nil
                 {
@@ -397,6 +432,15 @@ struct ComposerView: View {
                 value: maskComposerHeaderValue($0.key, $0.value, apiKey: provider.apiKey)
             )
         }
+    }
+
+    private var temperaturePresets: [(label: String, title: String, value: Double)] {
+        [
+            ("request.presetDeterministic", "request.presetDeterministicTitle", 0),
+            ("request.presetBalanced", "request.presetBalancedTitle", 0.7),
+            ("request.presetCreative", "request.presetCreativeTitle", 1.2),
+            ("request.presetRandom", "request.presetRandomTitle", 2),
+        ]
     }
 
     private func paramRow(

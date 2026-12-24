@@ -291,4 +291,40 @@ import Testing
         #expect(maskComposerHeaderValue("Content-Type", "application/json", apiKey: "sk") == "application/json")
         #expect(maskSecretForDisplay("sk-secret-key") == "sk-s••••••••ey")
     }
+
+    @Test func historyListPreviewUsesTheLatestUserMessage() {
+        let entry = HistoryEntry(
+            id: "h", providerId: "p", providerName: "OpenAI", modelId: "gpt",
+            request: NormalizedRequest(
+                messages: [
+                    NormalizedMessage(role: .user, content: "First question"),
+                    NormalizedMessage(role: .assistant, content: "Answer"),
+                    NormalizedMessage(role: .user, content: "Second question"),
+                ], model: "gpt", stream: false),
+            rawRequest: [:], createdAt: Date(timeIntervalSince1970: 0))
+        #expect(historyListPreview(entry) == "Second question")
+    }
+
+    @Test func transportErrorsUseTheWebTimeoutAndNetworkMessages() {
+        let timeout = NSError(domain: NSURLErrorDomain, code: URLError.timedOut.rawValue)
+        #expect(classifiedTransportError(timeout)?.message == L10n.string("request.timedOut"))
+        let offline = NSError(domain: NSURLErrorDomain, code: URLError.notConnectedToInternet.rawValue)
+        #expect(classifiedTransportError(offline)?.message == L10n.string("request.networkError"))
+        #expect(classifiedTransportError(AppError("request.blocked")) == nil)
+    }
+
+    @Test func environmentDraftDirtyMatchesNameAndVariables() {
+        let original = Environment(
+            name: "topic", variables: [EnvironmentVariable(id: "v1", key: "topic", value: "latency")])
+        #expect(
+            !environmentDraftIsDirty(
+                original: original, name: "topic",
+                variables: [EnvironmentVariable(id: "v1", key: "topic", value: "latency")]))
+        #expect(environmentDraftIsDirty(original: original, name: "other", variables: original.variables))
+        #expect(
+            environmentDraftIsDirty(
+                original: original, name: "topic",
+                variables: [EnvironmentVariable(id: "v1", key: "topic", value: "latency-draft")]))
+        #expect(environmentDraftIsDirty(original: original, name: "topic", variables: []))
+    }
 }

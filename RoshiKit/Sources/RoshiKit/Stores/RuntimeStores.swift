@@ -441,6 +441,20 @@ public final class TabStore {
         if let label, !label.isEmpty { tabs[index].label = label }
     }
 
+    /// Drops saved-request links after those requests, or their folder, are deleted.
+    public func clearSavedRequestContext(deletedRequestIds: Set<String>, deletedCollectionId: String?) {
+        for index in tabs.indices {
+            let savedId = tabs[index].composer.activeSavedRequestId
+            let collectionId = tabs[index].composer.activeCollectionId
+            let requestGone = savedId.map { deletedRequestIds.contains($0) } ?? false
+            let folderGone = deletedCollectionId != nil && collectionId == deletedCollectionId
+            if requestGone || folderGone {
+                tabs[index].composer.activeSavedRequestId = nil
+                tabs[index].composer.activeCollectionId = nil
+            }
+        }
+    }
+
     public func persist() async throws {
         let session = PersistedRequestSession(version: 1, activeTabId: activeTabId, tabs: tabs)
         try await database.setSetting(requestSessionKey, encoding: session)

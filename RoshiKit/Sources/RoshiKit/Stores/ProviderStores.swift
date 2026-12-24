@@ -144,7 +144,15 @@ public final class ProviderStore {
     public func updateProvider(_ id: String, _ update: (inout ProviderConfig) -> Void) async throws {
         guard let index = providers.firstIndex(where: { $0.id == id }) else { return }
         var provider = providers[index]
+        let builtInIdentity = provider.isBuiltIn ? provider : nil
         update(&provider)
+        if let builtInIdentity {
+            provider.name = builtInIdentity.name
+            provider.type = builtInIdentity.type
+            provider.protocol = builtInIdentity.protocol
+            provider.auth = builtInIdentity.auth
+            provider.isBuiltIn = true
+        }
         provider = normalizeProviderConfig(provider)
         try await persist(provider)
         providers[index] = provider

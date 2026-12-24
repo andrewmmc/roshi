@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The chat pane shows the request that was sent, interrupted streams stay visible as a warning with the partial reply, and the eight-tab limit reports the tab cap
 - Environment variables can be removed, eval prompts stay locked while a run is in progress, and the model market lists custom providers, provider filters, and context badges
 - Request headers show the selected provider's authentication headers with secrets masked
+- Built-in providers keep their name, type, protocol, and authentication locked, custom providers stop at the limit, and API keys can be revealed
+- Temperature presets, the model output limit, and the thinking-budget minimum match the web composer
+- Failed replies show the raw error body, code snippets can switch stream mode and be exported, and a saved request can be stored as a new request
+- History previews use the latest user message, judge cards show each score, and a finished eval run can be exported from the results pane
+- A stalled stream times out even when no more bytes arrive, and timeout and network failures use the same messages as the web client
+- Environment settings keep an unsaved edit across settings tabs, ask before discarding it, and follow the web card, cancel, and save flow
+- Provider settings keep a new provider unsaved until it is added, reload the form after a reset, and the request menus open add-provider, browse-models, and manage-environments
+- Folder search matches folder names, deleting a saved request clears it from open tabs, eval ratings can be cleared, and a finished eval run can be named and filed before it is kept
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

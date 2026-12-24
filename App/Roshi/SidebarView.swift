@@ -87,7 +87,7 @@ struct SidebarView: View {
                     } label: {
                         VStack(alignment: .leading) {
                             Text(entry.modelId).font(.headline)
-                            Text(historyPrompt(entry)).lineLimit(2).foregroundStyle(.secondary)
+                            Text(historyListPreview(entry)).lineLimit(2).foregroundStyle(.secondary)
                             Text(entry.createdAt, style: .relative).font(.caption2)
                         }
                     }
@@ -151,7 +151,7 @@ struct SidebarView: View {
                 DiffTextView(segments: diffWords(promptA, promptB))
             }
             .frame(maxHeight: 100)
-            Text(L10n.string("response.response")).font(.caption2).foregroundStyle(.secondary)
+            Text(L10n.string("response.title")).font(.caption2).foregroundStyle(.secondary)
             ScrollView {
                 DiffTextView(
                     segments: diffWords(first.response?.content ?? "", second.response?.content ?? ""))
@@ -171,7 +171,7 @@ struct SidebarView: View {
                     model.nameDraft = ""
                     model.namePrompt = .newFolder
                 }
-                ForEach(model.collections.collections) { collection in
+                ForEach(visibleCollections) { collection in
                     Section(collection.name) {
                         ForEach(filteredSavedRequests(in: collection.id)) { saved in
                             savedRequestRow(saved)
@@ -187,9 +187,11 @@ struct SidebarView: View {
                         }
                     }
                 }
-                Section(L10n.string("collections.ungrouped")) {
-                    ForEach(filteredSavedRequests(in: nil)) { saved in
-                        savedRequestRow(saved)
+                if ungroupedRequestsVisible {
+                    Section(L10n.string("collections.ungrouped")) {
+                        ForEach(filteredSavedRequests(in: nil)) { saved in
+                            savedRequestRow(saved)
+                        }
                     }
                 }
             }
@@ -208,7 +210,7 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 8)
             List {
-                ForEach(model.evalRuns.collections) { collection in
+                ForEach(visibleEvalCollections) { collection in
                     Section(collection.name) {
                         ForEach(filteredEvalRuns(in: collection.id)) { record in
                             evalRunRow(record)
@@ -224,20 +226,48 @@ struct SidebarView: View {
                         }
                     }
                 }
-                Section(L10n.string("collections.ungrouped")) {
-                    ForEach(filteredEvalRuns(in: nil)) { record in
-                        evalRunRow(record)
+                if ungroupedEvalRunsVisible {
+                    Section(L10n.string("collections.ungrouped")) {
+                        ForEach(filteredEvalRuns(in: nil)) { record in
+                            evalRunRow(record)
+                        }
                     }
                 }
             }
         }
     }
 
-    private func filteredSavedRequests(in collectionId: String?) -> [SavedRequest] {
-        let query = model.collectionSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return model.collections.savedRequests(in: collectionId).filter {
-            query.isEmpty || $0.name.lowercased().contains(query)
+    private var collectionQuery: String {
+        model.collectionSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var visibleCollections: [Collection] {
+        let query = collectionQuery
+        guard !query.isEmpty else { return model.collections.collections }
+        return model.collections.collections.filter { collection in
+            collection.name.lowercased().contains(query)
+                || model.collections.savedRequests(in: collection.id).contains {
+                    $0.name.lowercased().contains(query)
+                }
         }
+    }
+
+    private var ungroupedRequestsVisible: Bool {
+        let query = collectionQuery
+        if query.isEmpty { return true }
+        if L10n.string("collections.ungrouped").lowercased().contains(query) { return true }
+        return !filteredSavedRequests(in: nil).isEmpty
+    }
+
+    private func filteredSavedRequests(in collectionId: String?) -> [SavedRequest] {
+        let query = collectionQuery
+        let requests = model.collections.savedRequests(in: collectionId)
+        guard !query.isEmpty else { return requests }
+        let folderName =
+            collectionId.flatMap { id in model.collections.collections.first { $0.id == id }?.name }
+            ?? L10n.string("collections.ungrouped")
+        if folderName.lowercased().contains(query) { return requests }
+        return requests.filter { $0.name.lowercased().contains(query) }
     }
 
     private func savedRequestRow(_ saved: SavedRequest) -> some View {
@@ -263,11 +293,39 @@ struct SidebarView: View {
             }
     }
 
+    private var evalQuery: String {
+        model.evalSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var visibleEvalCollections: [EvalCollection] {
+        let query = evalQuery
+        guard !query.isEmpty else { return model.evalRuns.collections }
+        return model.evalRuns.collections.filter { collection in
+            collection.name.lowercased().contains(query)
+                || model.evalRuns.records.contains {
+                    $0.collectionId == collection.id
+                        && ($0.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query)
+                }
+        }
+    }
+
+    private var ungroupedEvalRunsVisible: Bool {
+        let query = evalQuery
+        if query.isEmpty { return true }
+        if L10n.string("collections.ungrouped").lowercased().contains(query) { return true }
+        return !filteredEvalRuns(in: nil).isEmpty
+    }
+
     private func filteredEvalRuns(in collectionId: String?) -> [EvalRunRecord] {
-        let query = model.evalSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return model.evalRuns.records.filter { record in
-            record.collectionId == collectionId
-                && (query.isEmpty || (record.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query))
+        let query = evalQuery
+        let records = model.evalRuns.records.filter { $0.collectionId == collectionId }
+        guard !query.isEmpty else { return records }
+        let folderName =
+            collectionId.flatMap { id in model.evalRuns.collections.first { $0.id == id }?.name }
+            ?? L10n.string("collections.ungrouped")
+        if folderName.lowercased().contains(query) { return records }
+        return records.filter {
+            ($0.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query)
         }
     }
 
@@ -345,9 +403,11 @@ struct SidebarView: View {
         do {
             switch pending {
             case .collection(let id, _):
-                try await model.collections.deleteCollection(id)
+                let deleted = try await model.collections.deleteCollection(id)
+                model.forgetDeletedSavedRequests(deleted, collectionId: id)
             case .savedRequest(let id, _):
                 try await model.collections.deleteSavedRequest(id)
+                model.forgetDeletedSavedRequests([id])
             case .evalFolder(let id, _):
                 try await model.evalRuns.deleteCollection(id)
             case .evalRun(let id, _):
@@ -359,10 +419,6 @@ struct SidebarView: View {
             model.toasts.show(error.localizedDescription)
         }
     }
-}
-
-func historyPrompt(_ entry: HistoryEntry) -> String {
-    entry.request.messages.first { $0.role == .user }?.content ?? entry.modelId
 }
 
 struct HistorySearchField: View {

@@ -45,6 +45,12 @@ struct ResponseView: View {
             } else if let error = model.response.error {
                 Text(error).foregroundStyle(.red)
                 if let detail = model.response.errorDetail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                if let raw = model.response.rawResponse {
+                    Text(raw.prettyPrinted())
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                        .lineLimit(8)
+                }
             }
             ForEach(model.response.compatibilityWarnings, id: \.self) { warning in
                 Text(warning).font(.caption).foregroundStyle(.orange)
@@ -122,11 +128,45 @@ struct ResponseView: View {
                 } else if !model.response.isLoading && transcript.messages.isEmpty && transcript.systemPrompt.isEmpty
                     && model.response.error == nil
                 {
-                    Text(L10n.string("onboarding.emptyWriteMessage")).foregroundStyle(.secondary)
+                    responseEmptyState
                 }
                 if transcript.showLoading { ProgressView() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var responseEmptyState: some View {
+        let provider = model.providers.selectedProvider
+        let needsApiKey =
+            provider == nil || (provider?.apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let needsModel = provider?.models.isEmpty ?? true
+        let message: String
+        if model.providers.providers.isEmpty {
+            message = L10n.string("onboarding.emptyNoProviders")
+        } else if needsApiKey {
+            message = L10n.string(
+                "onboarding.emptyNeedsApiKey", ["name": provider?.name ?? L10n.string("common.unknown")])
+        } else if needsModel {
+            message = L10n.string(
+                "onboarding.emptyNeedsModel", ["name": provider?.name ?? L10n.string("common.unknown")])
+        } else {
+            message = L10n.string("onboarding.emptyWriteMessage")
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(message).foregroundStyle(.secondary)
+            HStack {
+                if needsApiKey {
+                    Button(L10n.string("onboarding.actionAddApiKey")) {
+                        model.ui.openProviderSettings(providerId: provider?.id, focusApiKey: true)
+                    }
+                }
+                if needsModel {
+                    Button(L10n.string("onboarding.actionPickModel")) {
+                        model.ui.openModelMarket(providerId: provider?.id)
+                    }
+                }
+            }
         }
     }
 
@@ -251,22 +291,37 @@ struct ResponseView: View {
     }
 
     private var code: some View {
-        VStack(alignment: .leading) {
-            Picker("", selection: $model.codeLanguage) {
-                Text("Python").tag(CodeLanguage.python)
-                Text("Node").tag(CodeLanguage.node)
-                Text("cURL").tag(CodeLanguage.curl)
+        let generation = model.codeGeneration()
+        let stream = model.codeStreamOverride ?? model.workspaceComposer.snapshot.stream
+        return VStack(alignment: .leading) {
+            HStack {
+                Picker("", selection: $model.codeLanguage) {
+                    Text("Python").tag(CodeLanguage.python)
+                    Text("Node").tag(CodeLanguage.node)
+                    Text("cURL").tag(CodeLanguage.curl)
+                }
+                .pickerStyle(.segmented)
+                Button(L10n.string(stream ? "response.streamMode" : "response.syncMode")) {
+                    model.codeStreamOverride = !stream
+                }
             }
-            .pickerStyle(.segmented)
-            ScrollView {
-                Text(model.generatedCode())
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button(L10n.string("common.copyToClipboard")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(model.generatedCode(), forType: .string)
+            switch generation {
+            case .unavailable(let message):
+                Text(message).foregroundStyle(.secondary).textSelection(.enabled)
+            case .snippet(let snippet):
+                ScrollView {
+                    Text(snippet)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack {
+                    Button(L10n.string("common.copyToClipboard")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(snippet, forType: .string)
+                    }
+                    Button(L10n.string("response.exportCodeSnippet")) { model.exportGeneratedCode() }
+                }
             }
         }
     }

@@ -164,3 +164,14 @@ public func interpolateComposerFields(
         },
         missingVariables: unique(missing))
 }
+
+/// True when an environment editor draft differs from the saved environment.
+public func environmentDraftIsDirty(
+    original: Environment, name: String, variables: [EnvironmentVariable]
+) -> Bool {
+    if name != original.name { return true }
+    if variables.count != original.variables.count { return true }
+    return variables.enumerated().contains { index, variable in
+        variable.key != original.variables[index].key || variable.value != original.variables[index].value
+    }
+}
