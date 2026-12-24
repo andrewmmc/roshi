@@ -141,6 +141,59 @@ import Testing
         #expect(await store.providers[0].baseUrl == "https://example.test/v1")
     }
 
+    @Test func tabRestoreKeepsAValidSelectionAndClearsAMissingOne() async throws {
+        let database = AppDatabase.inMemory()
+        let store = await ProviderStore(database: database, secrets: InMemorySecretStore())
+        try await store.load()
+        let providerId = await store.providers[0].id
+        try await store.addModel(
+            providerId: providerId, model: ProviderModel(id: "gpt-a", name: "gpt-a", displayName: "GPT A"))
+        try await store.addModel(
+            providerId: providerId, model: ProviderModel(id: "gpt-b", name: "gpt-b", displayName: "GPT B"))
+        try await store.selectProvider(providerId)
+        try await store.selectModel("gpt-b")
+
+        try await store.applyRequestSelection(providerId: providerId, modelId: "gpt-b")
+        #expect(await store.selectedProviderId == providerId)
+        #expect(await store.selectedModelId == "gpt-b")
+
+        try await store.applyRequestSelection(providerId: providerId, modelId: nil)
+        #expect(await store.selectedProviderId == providerId)
+        #expect(await store.selectedModelId == nil)
+
+        try await store.selectModel("gpt-a")
+        try await store.applyRequestSelection(providerId: providerId, modelId: "missing-model")
+        #expect(await store.selectedProviderId == providerId)
+        #expect(await store.selectedModelId == nil)
+
+        try await store.applyRequestSelection(providerId: "deleted-provider", modelId: "gpt-a")
+        #expect(await store.selectedProviderId == nil)
+        #expect(await store.selectedModelId == nil)
+
+        try await store.selectProvider(providerId)
+        try await store.selectModel("gpt-b")
+        try await store.removeModel(providerId: providerId, modelId: "gpt-b")
+        #expect(await store.selectedModelId == "gpt-a")
+        try await store.removeModel(providerId: providerId, modelId: "gpt-a")
+        #expect(await store.selectedModelId == nil)
+    }
+
+    @Test func environmentRestoreClearsADeletedEnvironment() async throws {
+        let database = AppDatabase.inMemory()
+        let store = await EnvironmentStore(database: database)
+        try await store.load()
+        let kept = try await store.addEnvironment(name: "Kept")
+        let removed = try await store.addEnvironment(name: "Removed")
+        await store.selectEnvironment(kept.id)
+        try await store.deleteEnvironment(removed.id)
+        await store.restoreEnvironment(removed.id)
+        #expect(await store.selectedEnvironmentId == nil)
+        await store.restoreEnvironment(kept.id)
+        #expect(await store.selectedEnvironmentId == kept.id)
+        await store.restoreEnvironment(nil)
+        #expect(await store.selectedEnvironmentId == nil)
+    }
+
     @Test @MainActor func requestTabsRestoreResponsesAndLegacySessions() async throws {
         let response = ResponseStore()
         response.response = NormalizedResponse(
