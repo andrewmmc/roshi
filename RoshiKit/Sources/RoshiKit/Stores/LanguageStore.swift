@@ -20,6 +20,14 @@ public final class LanguageStore {
         defaults.set(language.rawValue, forKey: Self.storageKey)
     }
 
+    /// Apply the previous app's language when this install has not chosen one yet.
+    public func adoptImportedLanguage(_ raw: String?) {
+        guard defaults.string(forKey: Self.storageKey) == nil,
+            let raw, let language = AppLanguage(rawValue: raw)
+        else { return }
+        setLanguage(language)
+    }
+
     static func detect(defaults: UserDefaults) -> AppLanguage {
         if let stored = defaults.string(forKey: storageKey), let language = AppLanguage(rawValue: stored) {
             return language

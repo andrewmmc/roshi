@@ -1021,6 +1021,23 @@
         }
       }
     },
+    "common.importedLegacyData": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported providers, history, and settings from the previous Roshi app"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從先前的 Roshi 匯入供應商、紀錄與設定"
+          }
+        }
+      }
+    },
     "common.importFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -1340,6 +1357,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "歷史記錄"
+          }
+        }
+      }
+    },
+    "common.resourceLibrary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "previous library"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先前的資料庫"
           }
         }
       }

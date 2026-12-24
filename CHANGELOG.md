@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Replaced the Tauri and React desktop app with a native macOS SwiftUI client. Request history, collections, environments, and settings are stored as local JSON, and API keys stay in the Keychain.
+- The first native launch imports providers, history, collections, environments, eval runs, and settings from the previous app's WebKit library when the native library is still empty.
 
 ### Fixed
 

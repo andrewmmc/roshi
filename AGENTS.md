@@ -4,7 +4,7 @@ Single source of truth for AI coding assistants.
 
 ## What this project is
 
-**Roshi** is a native macOS app (SwiftUI, AppKit where needed) for calling LLM provider APIs. There is no backend. Request history, collections, environments, and settings live as JSON under Application Support/`Roshi`. API keys live in the Keychain (`com.roshi.desktop.api-keys`). Theme preference is in `UserDefaults` (`llm-tester-theme`).
+**Roshi** is a native macOS app (SwiftUI, AppKit where needed) for calling LLM provider APIs. There is no backend. Request history, collections, environments, and settings live as JSON under Application Support/`Roshi`. API keys live in the Keychain (`com.roshi.desktop.api-keys`). Theme preference is in `UserDefaults` (`llm-tester-theme`). The first launch imports the previous WebKit IndexedDB library when that JSON store does not exist yet.
 
 Non-visual logic lives in the `RoshiKit` Swift package. The app target is `App/Roshi`, generated from `project.yml` into the committed `Roshi.xcodeproj`.
 

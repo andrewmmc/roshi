@@ -11,8 +11,13 @@ let package = Package(
     targets: [
         .target(
             name: "RoshiKit",
-            resources: [.process("Resources")]
+            resources: [.process("Resources")],
+            linkerSettings: [.linkedLibrary("sqlite3")]
         ),
-        .testTarget(name: "RoshiKitTests", dependencies: ["RoshiKit"]),
+        .testTarget(
+            name: "RoshiKitTests",
+            dependencies: ["RoshiKit"],
+            resources: [.copy("Fixtures")]
+        ),
     ]
 )
