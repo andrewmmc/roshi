@@ -29,6 +29,13 @@ import Testing
             collectionId: a.id, name: " Greeting ", provider: provider, modelId: nil, snapshot: snapshot)
         #expect(saved.name == "Greeting")
         #expect(saved.modelId == "gpt")
+        var updatedSnapshot = snapshot
+        updatedSnapshot.messages = [NormalizedMessage(role: .user, content: "Updated")]
+        let updated = try await store.updateSavedRequest(
+            saved.id, name: "Updated greeting", provider: provider, modelId: "gpt", snapshot: updatedSnapshot)
+        #expect(updated.name == "Updated greeting")
+        #expect(updated.request.messages.first?.content == "Updated")
+        #expect(store.savedRequests.count == 1)
 
         #expect(try await store.moveSavedRequest(saved.id, to: b.id))
         #expect(try await !store.moveSavedRequest(saved.id, to: b.id))

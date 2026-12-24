@@ -132,6 +132,15 @@ func mockSession() -> URLSession {
             logSafeRequestUrl(provider(auth: .queryParam), "https://x.test?key=sk") == "https://x.test?key=[REDACTED]")
     }
 
+    @Test @MainActor func catalogLoadSurfacesFetchFailures() async {
+        MockURLProtocol.handler = { _ in (503, "application/json", "{}") }
+        let store = ModelCatalogStore(api: ModelsAPI(session: mockSession()))
+        await store.load()
+        #expect(store.status == .error)
+        #expect(store.error != nil)
+        #expect(store.models.isEmpty)
+    }
+
     @Test func builtins() {
         #expect(builtinProviders.map(\.name) == ["OpenAI", "Anthropic", "Google Gemini", "OpenRouter"])
         #expect(createCustomProviderTemplate().isBuiltIn == false)

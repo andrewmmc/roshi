@@ -16,14 +16,8 @@ extension AppModel {
             }
         } else if response.isLoading {
             sendDisabled = L10n.string("navigation.cmdRequestRunning")
-        } else if providers.selectedProvider == nil {
-            sendDisabled = L10n.string("request.selectAProvider")
-        } else if providers.selectedModelId == nil {
-            sendDisabled = L10n.string("request.selectAModel")
-        } else if providers.selectedProvider?.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
-            sendDisabled = L10n.string("request.addApiKey")
         } else {
-            sendDisabled = nil
+            sendDisabled = sendDisabledReason
         }
 
         let cancelDisabled: String?

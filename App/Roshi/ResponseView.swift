@@ -75,20 +75,34 @@ struct ResponseView: View {
                 ForEach(Array(model.composer.messages.enumerated()), id: \.offset) { _, message in
                     if !message.content.isEmpty {
                         Text(message.role.rawValue).font(.caption).foregroundStyle(.secondary)
-                        Text(message.content).textSelection(.enabled)
+                        renderedMessage(message.content)
                     }
                 }
                 if model.response.isStreaming || !model.response.streamingContent.isEmpty {
                     Text(model.response.streamingContent).textSelection(.enabled)
                 } else if let content = model.response.response?.content, !content.isEmpty {
                     Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
-                    Text(content).textSelection(.enabled)
+                    renderedMessage(content)
                 } else if !model.response.isLoading {
                     Text(L10n.string("onboarding.emptyWriteMessage")).foregroundStyle(.secondary)
                 }
                 if model.response.isLoading { ProgressView() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func renderedMessage(_ content: String) -> some View {
+        if model.response.isStreaming {
+            Text(content).textSelection(.enabled)
+        } else if let markdown = try? AttributedString(
+            markdown: content,
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full))
+        {
+            Text(markdown).textSelection(.enabled)
+        } else {
+            Text(content).textSelection(.enabled)
         }
     }
 

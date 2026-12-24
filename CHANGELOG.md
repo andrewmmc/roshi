@@ -14,8 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Eval runner pickers, rating controls, and environment fields stay readable, and the Eval workspace no longer overflows the minimum window size
+- Eval runs interpolate environment variables, keep thinking and effort settings, and refuse to start with missing variables or an empty prompt
+- Saving an open collection request updates that request instead of creating a duplicate
+- Send stays disabled until a provider, model, and API key are selected, including the keyboard shortcut, and code snippets use the same interpolated, capability-filtered request that is sent
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
-- GPT-5 verbosity is sent on Chat Completions requests instead of being silently dropped; GPT-5.6+ reasoning mode is only offered where the Responses API carries it
+- GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions
 - Reasoning effort levels match each OpenAI family: o-series (`low`–`high`, no verbosity), original GPT-5 (`minimal`–`high`), GPT-5 Pro (`high`), and GPT-5.1 (`none`–`high`)
 - Model refusals from OpenAI Chat Completions and Responses are shown instead of an empty reply

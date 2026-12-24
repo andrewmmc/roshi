@@ -247,13 +247,18 @@ public final class ModelCatalogStore {
         if force { try? await api.clearCache() }
         status = .loading
         error = nil
-        var next: [String: [ProviderModel]] = [:]
-        for template in builtinProviders {
-            next[template.name] = (try? await api.fetchModels(forProvider: template.name)) ?? []
+        do {
+            var next: [String: [ProviderModel]] = [:]
+            for template in builtinProviders {
+                next[template.name] = try await api.fetchModels(forProvider: template.name)
+            }
+            models = next
+            status = .ready
+            lastLoadedAt = Date()
+        } catch {
+            self.error = toErrorMessage(error, fallback: L10n.string("models.catalogLoadError"))
+            status = .error
         }
-        models = next
-        status = .ready
-        lastLoadedAt = Date()
     }
 
     public func models(forProvider name: String) -> [ProviderModel] { models[name] ?? [] }

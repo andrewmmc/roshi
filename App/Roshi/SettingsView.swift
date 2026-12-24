@@ -162,8 +162,11 @@ struct SettingsView: View {
                 TextField(L10n.string("models.search"), text: $model.modelMarketSearch)
                     .textFieldStyle(.roundedBorder)
                 Toggle(L10n.string("models.addedOnly"), isOn: $model.modelMarketAddedOnly)
-                Button(L10n.string("models.refreshCatalog")) { Task { await model.catalog.load(force: true) } }
+                Button(L10n.string("models.refreshCatalog")) { Task { await model.refreshCatalog() } }
                 if model.catalog.status == .loading { ProgressView() }
+            }
+            if let error = model.catalog.error {
+                Text(error).font(.caption).foregroundStyle(.red)
             }
             List {
                 ForEach(marketProviders) { provider in
@@ -301,27 +304,43 @@ struct ProviderEditor: View {
             }
             Button(L10n.string("common.save")) {
                 Task {
-                    try? await model.providers.updateProvider(provider.id) {
-                        $0.name = name
-                        $0.type = type
-                        $0.protocol = type == .openAICompatible ? providerProtocol : defaultProtocol(for: type)
-                        $0.baseUrl = baseUrl
-                        $0.apiKey = apiKey
-                        $0.auth = ProviderAuth(
-                            type: authType, headerName: headerName.isEmpty ? nil : headerName)
-                        $0.endpoints = ProviderEndpoints(
-                            chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
-                        $0.customHeaders = headersToRecord(headers)
+                    do {
+                        try await model.providers.updateProvider(provider.id) {
+                            $0.name = name
+                            $0.type = type
+                            $0.protocol = type == .openAICompatible ? providerProtocol : defaultProtocol(for: type)
+                            $0.baseUrl = baseUrl
+                            $0.apiKey = apiKey
+                            $0.auth = ProviderAuth(
+                                type: authType, headerName: headerName.isEmpty ? nil : headerName)
+                            $0.endpoints = ProviderEndpoints(
+                                chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
+                            $0.customHeaders = headersToRecord(headers)
+                        }
+                    } catch {
+                        model.toasts.show(error.localizedDescription)
                     }
                 }
             }
             if !provider.isBuiltIn {
                 Button(L10n.string("common.delete"), role: .destructive) {
-                    Task { try? await model.providers.deleteProvider(provider.id) }
+                    Task {
+                        do {
+                            try await model.providers.deleteProvider(provider.id)
+                        } catch {
+                            model.toasts.show(error.localizedDescription)
+                        }
+                    }
                 }
             } else {
                 Button(L10n.string("settings.resetProvidersOnly")) {
-                    Task { try? await model.providers.resetProvider(provider.id) }
+                    Task {
+                        do {
+                            try await model.providers.resetProvider(provider.id)
+                        } catch {
+                            model.toasts.show(error.localizedDescription)
+                        }
+                    }
                 }
             }
         }
@@ -337,6 +356,7 @@ struct ProviderEditor: View {
             responsesEndpoint = provider.endpoints.responses ?? ""
             headers = recordToHeaders(provider.customHeaders ?? OrderedHeaders())
             if model.ui.settingsProviderFocusApiKey { apiKeyFocused = true }
+            showAdvanced = revealsAdvancedSettings(provider)
         }
         .frame(minWidth: 560, maxHeight: .infinity, alignment: .top)
         .padding()
@@ -369,12 +389,23 @@ struct EnvironmentEditor: View {
                 }
                 Button(L10n.string("common.save")) {
                     Task {
-                        try? await model.environments.updateEnvironment(
-                            environment.id, name: name, variables: variables)
+                        do {
+                            try await model.environments.updateEnvironment(
+                                environment.id, name: name, variables: variables)
+                            model.evalError = nil
+                        } catch {
+                            model.toasts.show(error.localizedDescription)
+                        }
                     }
                 }
                 Button(L10n.string("common.delete"), role: .destructive) {
-                    Task { try? await model.environments.deleteEnvironment(environment.id) }
+                    Task {
+                        do {
+                            try await model.environments.deleteEnvironment(environment.id)
+                        } catch {
+                            model.toasts.show(error.localizedDescription)
+                        }
+                    }
                 }
             }
         }
@@ -384,4 +415,15 @@ struct EnvironmentEditor: View {
             variables = environment.variables
         }
     }
+}
+
+private func revealsAdvancedSettings(_ provider: ProviderConfig) -> Bool {
+    if !(provider.customHeaders?.isEmpty ?? true) { return true }
+    if let builtin = builtinProviders.first(where: { $0.name == provider.name && provider.isBuiltIn }) {
+        return resolveProviderProtocol(provider) != builtin.protocol || provider.auth != builtin.auth
+            || provider.endpoints != builtin.endpoints || provider.baseUrl != builtin.baseUrl
+    }
+    return resolveProviderProtocol(provider) != defaultProtocol(for: provider.type, providerName: provider.name)
+        || provider.auth.type != .bearer || provider.endpoints.chat != "/chat/completions"
+        || provider.endpoints.responses != nil
 }
