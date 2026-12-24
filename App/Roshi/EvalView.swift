@@ -81,6 +81,11 @@ struct EvalView: View {
                 if let evalError = model.evalError {
                     Text(evalError).font(.caption).foregroundStyle(.red)
                 }
+                if model.evalRunners.isEmpty {
+                    Text(L10n.string("eval.noRunnersHint"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 List {
                     ForEach(model.evalRunners) { runner in
                         HStack {
@@ -274,9 +279,9 @@ struct EvalView: View {
             if let metrics = result?.metrics {
                 Text(
                     [
-                        metrics.durationMs.map { "\(Int($0)) ms" },
-                        metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(Int($0)) ms" },
-                        metrics.tokensPerSec.map { String(format: "%.1f tok/s", $0) },
+                        metrics.durationMs.map { durationMetric($0) },
+                        metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(durationMetric($0))" },
+                        metrics.tokensPerSec.map { tokensPerSecondMetric($0) },
                         metrics.promptTokens.map { "\($0) in" },
                         metrics.completionTokens.map { "\($0) out" },
                         formatCostUsd(metrics.costUsd),
@@ -353,10 +358,16 @@ struct EvalView: View {
             }
             .padding(.top, 8)
         } else {
-            Text(
-                model.evalCompareIds.isEmpty
-                    ? L10n.string("eval.selectTwoResults") : L10n.string("eval.selectOneMoreResult")
-            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    model.evalCompareIds.isEmpty
+                        ? L10n.string("eval.selectTwoResults") : L10n.string("eval.selectOneMoreResult")
+                )
+                Text(
+                    model.evalCompareIds.isEmpty
+                        ? L10n.string("eval.compareHint") : L10n.string("eval.compareHintMore")
+                )
+            }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -369,6 +380,18 @@ struct EvalView: View {
             Text(right)
         }
         .font(.caption.monospaced())
+    }
+
+    private func durationMetric(_ value: Double) -> String {
+        if value >= 10_000 {
+            return L10n.string("eval.durationSeconds", ["value": String(format: "%.1f", value / 1000)])
+        }
+        return L10n.string("eval.durationMilliseconds", ["value": String(Int(value))])
+    }
+
+    private func tokensPerSecondMetric(_ value: Double) -> String {
+        let formatted = value >= 100 ? String(format: "%.0f", value) : String(format: "%.1f", value)
+        return L10n.string("eval.tokensPerSecond", ["value": formatted])
     }
 
     private func durationLabel(_ value: Double?) -> String {

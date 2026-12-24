@@ -414,15 +414,23 @@ struct SettingsView: View {
             }
             Spacer()
             if added {
-                Button(L10n.string("common.delete")) {
+                Button(L10n.string("models.added")) {
                     Task {
                         try? await model.providers.removeModel(providerId: provider.id, modelId: item.id)
                     }
                 }
+                .accessibilityLabel(
+                    L10n.string(
+                        "models.removeModelNamed",
+                        ["name": item.displayName.isEmpty ? item.id : item.displayName])
+                )
             } else if provider.isBuiltIn {
-                Button(L10n.string("providers.addModel")) {
+                Button(L10n.string("common.add")) {
                     Task { try? await model.providers.addModel(providerId: provider.id, model: item) }
                 }
+                .accessibilityLabel(
+                    L10n.string(
+                        "models.addModelNamed", ["name": item.displayName.isEmpty ? item.id : item.displayName]))
             }
         }
     }

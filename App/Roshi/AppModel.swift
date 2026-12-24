@@ -421,7 +421,7 @@ final class AppModel {
     func copyActiveResponse() {
         let text: String
         if ui.mainView == .eval {
-            let runners = evalResultRunners.isEmpty ? evalRunners : evalResultRunners
+            let runners = evalRunners
             let parts = runners.compactMap { runner -> (String, String)? in
                 let content = evalResults[runner.id]?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 return content.isEmpty ? nil : (runner.label, content)
@@ -822,7 +822,8 @@ final class AppModel {
                 if provider.apiKey == redactedValue { provider.apiKey = "" }
                 _ = try? await providers.addProvider(provider)
             }
-            toasts.show(L10n.string("common.save"))
+            toasts.show(L10n.string("common.import"))
+
         }
     }
 
@@ -845,15 +846,12 @@ final class AppModel {
                 L10n.string("response.codegenAttachmentsUnavailable") + "\n"
                     + L10n.string("response.codegenAttachmentsHint"))
         }
-        let interpolated = interpolateComposerFields(
-            messages: messages, systemPrompt: source.snapshot.systemPrompt,
-            customHeaders: source.snapshot.customHeaders, environment: environments.selectedEnvironment)
         var fields = source.snapshot.requestFields
-        fields.messages = interpolated.messages
-        fields.systemPrompt = interpolated.systemPrompt
+        fields.messages = messages
+        fields.systemPrompt = source.snapshot.systemPrompt
         let stream = codeStreamOverride ?? source.snapshot.stream
         let compatibility = buildCompatibleRequestFromComposer(
-            composer: fields, messages: interpolated.messages, model: providers.selectedModel, provider: provider,
+            composer: fields, messages: messages, model: providers.selectedModel, provider: provider,
             selectedModelId: providers.selectedModelId, streamOverride: stream)
         if !compatibility.blockingErrors.isEmpty {
             return .unavailable(compatibility.blockingErrors.joined(separator: "\n"))
@@ -861,7 +859,7 @@ final class AppModel {
         return .snippet(
             generateCode(
                 language: codeLanguage, provider: provider, request: compatibility.request,
-                customHeaders: headersToRecord(interpolated.customHeaders)))
+                customHeaders: headersToRecord(source.snapshot.customHeaders)))
     }
 
     func exportGeneratedCode() {
@@ -961,7 +959,11 @@ final class AppModel {
     }
 
     var canSaveCurrentEvalRun: Bool {
-        !evalRunning && !evalJudging && !evalResultRunners.isEmpty
+        !evalRunning && !evalJudging && !evalRecordRunners.isEmpty
+    }
+
+    private var evalRecordRunners: [EvalRunner] {
+        evalResultRunners.isEmpty ? evalRunners : evalResultRunners
     }
 
     func beginSaveEvalRun() {
@@ -1011,12 +1013,23 @@ final class AppModel {
     private func currentEvalExportRecord() -> EvalRunRecord? {
         if let pendingEvalRecord { return pendingEvalRecord }
         if let id = lastSavedEvalId, let record = evalRuns.records.first(where: { $0.id == id }) { return record }
-        let runners = evalResultRunners
-        guard !runners.isEmpty, let request = evalExecutionRequest else { return nil }
+        let runners = evalRecordRunners
+        guard !runners.isEmpty else { return nil }
+        let request = evalExecutionRequest ?? evalComposerSharedRequest()
         return EvalRunRecord(
             request: request, runners: runners,
             results: runners.map { evalResults[$0.id] ?? EvalRunResult(runnerId: $0.id) },
             judgeConfig: judgeConfig, judgeResult: judgeResult)
+    }
+
+    private func evalComposerSharedRequest() -> EvalSharedRequest {
+        let snapshot = evalComposer.snapshot
+        return EvalSharedRequest(
+            messages: filterComposerMessages(evalComposer.messages), systemPrompt: snapshot.systemPrompt,
+            temperature: snapshot.temperature, maxTokens: snapshot.maxTokens, topP: snapshot.topP, topK: snapshot.topK,
+            frequencyPenalty: snapshot.frequencyPenalty, presencePenalty: snapshot.presencePenalty,
+            paramEnabled: PartialParamEnabledState(snapshot.paramEnabled), stream: snapshot.stream,
+            customHeaders: headersToHistoryEntries(snapshot.customHeaders))
     }
 
     enum DiscardAction: Equatable {
@@ -1024,6 +1037,30 @@ final class AppModel {
         case closeTab(String)
         case restoreHistory(String)
         case loadSavedRequest(String)
+    }
+
+    func moveSavedRequest(_ id: String, to collectionId: String?) async {
+        do {
+            _ = try await collections.moveSavedRequest(id, to: collectionId)
+            let name =
+                collectionId.flatMap { target in collections.collections.first { $0.id == target }?.name }
+                ?? L10n.string("collections.ungrouped")
+            toasts.show(L10n.string("collections.movedToToast", ["name": name]))
+        } catch {
+            toasts.show(error.localizedDescription)
+        }
+    }
+
+    func moveEvalRun(_ id: String, to collectionId: String?) async {
+        do {
+            try await evalRuns.moveRun(id, to: collectionId)
+            let name =
+                collectionId.flatMap { target in evalRuns.collections.first { $0.id == target }?.name }
+                ?? L10n.string("collections.ungrouped")
+            toasts.show(L10n.string("eval.movedToToast", ["name": name]))
+        } catch {
+            toasts.show(error.localizedDescription)
+        }
     }
 
     func beginSaveRequest() {
