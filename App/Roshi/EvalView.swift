@@ -62,6 +62,17 @@ struct EvalView: View {
             Text(result?.status.rawValue ?? "").font(.caption).foregroundStyle(.secondary)
             Text(result?.content ?? "").lineLimit(8).textSelection(.enabled)
             if let error = result?.error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack {
+                ForEach(1...5, id: \.self) { rating in
+                    Button("\(rating)") {
+                        guard var next = model.evalResults[runner.id] else { return }
+                        next.rating = rating
+                        model.evalResults[runner.id] = next
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(result?.rating == rating ? .accentColor : .secondary)
+                }
+            }
             if let metrics = result?.metrics {
                 Text(
                     [

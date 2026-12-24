@@ -28,6 +28,12 @@ struct SidebarView: View {
             TextField(L10n.string("history.search"), text: $model.historyFilters.searchQuery)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, 8)
+            Picker(L10n.string("history.filter"), selection: $model.historyFilters.status) {
+                Text(L10n.string("history.filter")).tag(HistoryStatusFilter.all)
+                Text(L10n.string("response.complete")).tag(HistoryStatusFilter.success)
+                Text(L10n.string("response.error")).tag(HistoryStatusFilter.error)
+            }
+            .padding(.horizontal, 8)
             List(filterHistoryEntries(model.history.entries, filters: model.historyFilters)) { entry in
                 Button {
                     model.restoreHistory(entry)
