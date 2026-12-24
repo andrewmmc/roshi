@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Eval runner pickers, rating controls, and environment fields stay readable, and the Eval workspace no longer overflows the minimum window size
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity is sent on Chat Completions requests instead of being silently dropped; GPT-5.6+ reasoning mode is only offered where the Responses API carries it
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

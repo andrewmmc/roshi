@@ -32,8 +32,8 @@ Status: complete in `43e305c`.
 
 ## Phase 2 — simpler setup and configuration
 
-Status: checkpoint committed; compact browser verification remains open under
-the completion gates.
+Status: checkpoint committed. Native settings layout is covered by the
+completion gates below.
 
 - [x] Put the API key and essential provider identity first.
 - [x] Move protocol, endpoint, authentication, and custom-header fields behind

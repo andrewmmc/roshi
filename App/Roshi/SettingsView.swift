@@ -355,8 +355,13 @@ struct EnvironmentEditor: View {
             ForEach(Array(variables.enumerated()), id: \.element.id) { index, _ in
                 HStack {
                     TextField(L10n.string("environments.key"), text: $variables[index].key)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 160, maxWidth: .infinity)
                     TextField(L10n.string("common.value"), text: $variables[index].value)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 160, maxWidth: .infinity)
                 }
+                .frame(maxWidth: .infinity)
             }
             HStack {
                 Button(L10n.string("common.add")) {
@@ -373,6 +378,7 @@ struct EnvironmentEditor: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             name = environment.name
             variables = environment.variables
