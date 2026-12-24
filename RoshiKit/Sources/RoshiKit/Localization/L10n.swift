@@ -54,6 +54,11 @@ public enum L10n {
     }
 
     public static func string(_ key: String, _ args: [String: String] = [:]) -> String {
+        string(key, language: language, args)
+    }
+
+    /// Looks up a string in a specific language without changing the process language.
+    public static func string(_ key: String, language: AppLanguage, _ args: [String: String] = [:]) -> String {
         var message = lookup(key, language: language) ?? lookup(key, language: .en) ?? key
         for (name, value) in args {
             message = message.replacingOccurrences(of: "{\(name)}", with: value)

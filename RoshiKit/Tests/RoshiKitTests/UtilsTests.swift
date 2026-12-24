@@ -5,20 +5,13 @@ import Testing
 
 @Suite struct LocalizationTests {
     @Test func looksUpEnglishAndTraditionalChinese() {
-        let previous = L10n.language
-        defer { L10n.language = previous }
-        L10n.language = .en
-        #expect(L10n.string("common.close") == "Close")
-        L10n.language = .zhTW
-        #expect(L10n.string("common.close") == "關閉")
-        #expect(L10n.string("missing.key") == "missing.key")
+        #expect(L10n.string("common.close", language: .en) == "Close")
+        #expect(L10n.string("common.close", language: .zhTW) == "關閉")
+        #expect(L10n.string("missing.key", language: .en) == "missing.key")
     }
 
     @Test func substitutesPlaceholders() {
-        let previous = L10n.language
-        defer { L10n.language = previous }
-        L10n.language = .en
-        let text = L10n.string("common.relativeSeconds", ["count": "4"])
+        let text = L10n.string("common.relativeSeconds", language: .en, ["count": "4"])
         #expect(text.contains("4"))
         #expect(!text.contains("{count}"))
     }
