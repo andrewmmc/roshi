@@ -52,6 +52,7 @@ struct SettingsView: View {
             .padding(12)
         }
         .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .bottom) {
             ToastBanner(store: model.toasts)
         }
@@ -714,168 +715,171 @@ struct ProviderEditor: View {
     @FocusState private var apiKeyFocused: Bool
 
     var body: some View {
-        Form {
-            TextField(
-                L10n.string("common.name"), text: $name, prompt: Text(L10n.string("providers.namePlaceholder"))
-            )
-            .disabled(provider.isBuiltIn)
-            Picker(L10n.string("providers.type"), selection: $type) {
-                Text(L10n.string("providers.typeOpenaiCompatible")).tag(ProviderType.openAICompatible)
-                Text(L10n.string("providers.typeAnthropic")).tag(ProviderType.anthropic)
-                Text(L10n.string("providers.typeGoogleGemini")).tag(ProviderType.googleGemini)
-            }
-            .disabled(provider.isBuiltIn)
-            .onChange(of: type) { _, next in
-                providerProtocol = defaultProtocol(for: next, providerName: name)
-            }
-            TextField(
-                L10n.string("providers.baseUrl"), text: $baseUrl, prompt: Text("https://api.openai.com/v1")
-            )
-            HStack {
-                if revealApiKey {
-                    TextField(L10n.string("providers.apiKey"), text: $apiKey, prompt: Text("sk-..."))
-                        .focused($apiKeyFocused)
-                } else {
-                    SecureField(L10n.string("providers.apiKey"), text: $apiKey, prompt: Text("sk-..."))
-                        .focused($apiKeyFocused)
+        ScrollView {
+            Form {
+                TextField(
+                    L10n.string("common.name"), text: $name, prompt: Text(L10n.string("providers.namePlaceholder"))
+                )
+                .disabled(provider.isBuiltIn)
+                Picker(L10n.string("providers.type"), selection: $type) {
+                    Text(L10n.string("providers.typeOpenaiCompatible")).tag(ProviderType.openAICompatible)
+                    Text(L10n.string("providers.typeAnthropic")).tag(ProviderType.anthropic)
+                    Text(L10n.string("providers.typeGoogleGemini")).tag(ProviderType.googleGemini)
                 }
-                Button(L10n.string(revealApiKey ? "common.hidePassword" : "common.showPassword")) {
-                    revealApiKey.toggle()
+                .disabled(provider.isBuiltIn)
+                .onChange(of: type) { _, next in
+                    providerProtocol = defaultProtocol(for: next, providerName: name)
                 }
-            }
-            Text(L10n.string("providers.apiKeyStoredLocally"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if !provider.isBuiltIn {
-                Text(L10n.string("providers.models")).font(.caption)
-                ForEach(Array(modelDrafts.enumerated()), id: \.element.id) { index, draft in
-                    HStack {
+                TextField(
+                    L10n.string("providers.baseUrl"), text: $baseUrl, prompt: Text("https://api.openai.com/v1")
+                )
+                HStack {
+                    if revealApiKey {
+                        TextField(L10n.string("providers.apiKey"), text: $apiKey, prompt: Text("sk-..."))
+                            .focused($apiKeyFocused)
+                    } else {
+                        SecureField(L10n.string("providers.apiKey"), text: $apiKey, prompt: Text("sk-..."))
+                            .focused($apiKeyFocused)
+                    }
+                    Button(L10n.string(revealApiKey ? "common.hidePassword" : "common.showPassword")) {
+                        revealApiKey.toggle()
+                    }
+                }
+                Text(L10n.string("providers.apiKeyStoredLocally"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !provider.isBuiltIn {
+                    Text(L10n.string("providers.models")).font(.caption)
+                    ForEach(Array(modelDrafts.enumerated()), id: \.element.id) { index, draft in
+                        HStack {
+                            TextField(
+                                L10n.string("providers.modelId", ["index": String(index + 1)]),
+                                text: $modelDrafts[index].modelId, prompt: Text("model-id"))
+                            TextField(L10n.string("providers.displayName"), text: $modelDrafts[index].displayName)
+                            if modelDrafts.count > 1 {
+                                Button(role: .destructive) {
+                                    modelDrafts.removeAll { $0.id == draft.id }
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .help(L10n.string("providers.removeModel"))
+                                .accessibilityLabel(L10n.string("providers.removeModel"))
+                            }
+                        }
+                    }
+                    Button(L10n.string("providers.addModel")) {
+                        modelDrafts.append(ProviderModelDraft())
+                    }
+                }
+                Button(L10n.string("providers.manageModels")) {
+                    model.ui.openModelMarket(providerId: provider.id)
+                }
+                .disabled(isNew)
+                Button(L10n.string("providers.advancedSettings")) { showAdvanced.toggle() }
+                Text(L10n.string("providers.advancedSettingsDescription"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if showAdvanced {
+                    if type == .openAICompatible {
+                        Picker(L10n.string("providers.protocol"), selection: $providerProtocol) {
+                            Text(L10n.string("providers.protocolChatCompletions")).tag(
+                                ProviderProtocol.openAICompatibleChat)
+                            Text(L10n.string("providers.protocolChatCompletionsOpenai")).tag(
+                                ProviderProtocol.openAIChatCompletions)
+                            Text(L10n.string("providers.protocolResponsesApi")).tag(ProviderProtocol.openAIResponses)
+                        }
+                        .disabled(provider.isBuiltIn)
+                        if providerProtocol == .openAIChatCompletions {
+                            Text(L10n.string("providers.protocolOpenaiHint"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if providerProtocol == .openAIResponses {
+                            Text(L10n.string("providers.protocolResponsesHint"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Picker(L10n.string("providers.authType"), selection: $authType) {
+                        Text(L10n.string("providers.authBearerToken")).tag(ProviderAuthType.bearer)
+                        Text(L10n.string("providers.authApiKeyHeader")).tag(ProviderAuthType.apiKeyHeader)
+                        Text(L10n.string("providers.authQueryParameter")).tag(ProviderAuthType.queryParam)
+                        Text(L10n.string("providers.authNone")).tag(ProviderAuthType.none)
+                    }
+                    .disabled(provider.isBuiltIn)
+                    if authType == .apiKeyHeader {
                         TextField(
-                            L10n.string("providers.modelId", ["index": String(index + 1)]),
-                            text: $modelDrafts[index].modelId, prompt: Text("model-id"))
-                        TextField(L10n.string("providers.displayName"), text: $modelDrafts[index].displayName)
-                        if modelDrafts.count > 1 {
+                            L10n.string("providers.headerName"), text: $headerName, prompt: Text("x-api-key"))
+                    }
+                    if providerProtocol != .openAIResponses {
+                        TextField(
+                            L10n.string("providers.chatEndpoint"), text: $chatEndpoint,
+                            prompt: Text("/chat/completions"))
+                    }
+                    if type == .openAICompatible,
+                        providerProtocol == .openAIResponses || providerProtocol == .openAIChatCompletions
+                    {
+                        TextField(
+                            L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint,
+                            prompt: Text("/responses"))
+                    }
+                    Text(L10n.string("providers.customHeaders")).font(.caption)
+                    ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
+                        HStack {
+                            TextField(
+                                L10n.string("request.customHeaderName"), text: $headers[index].key,
+                                prompt: Text("x-custom-header")
+                            )
+                            .labelsHidden()
+                            .accessibilityLabel(L10n.string("request.customHeaderName"))
+                            TextField(
+                                L10n.string("request.customHeaderValue"), text: $headers[index].value,
+                                prompt: Text("header-value")
+                            )
+                            .labelsHidden()
+                            .accessibilityLabel(L10n.string("request.customHeaderValue"))
                             Button(role: .destructive) {
-                                modelDrafts.removeAll { $0.id == draft.id }
+                                headers.remove(at: index)
                             } label: {
                                 Image(systemName: "trash")
                             }
-                            .help(L10n.string("providers.removeModel"))
-                            .accessibilityLabel(L10n.string("providers.removeModel"))
+                            .help(L10n.string("request.removeHeader"))
+                            .accessibilityLabel(L10n.string("request.removeHeader"))
                         }
                     }
+                    Button(L10n.string("request.addHeader")) { headers.append(HeaderEntry()) }
                 }
-                Button(L10n.string("providers.addModel")) {
-                    modelDrafts.append(ProviderModelDraft())
-                }
-            }
-            Button(L10n.string("providers.manageModels")) {
-                model.ui.openModelMarket(providerId: provider.id)
-            }
-            .disabled(isNew)
-            Button(L10n.string("providers.advancedSettings")) { showAdvanced.toggle() }
-            Text(L10n.string("providers.advancedSettingsDescription"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if showAdvanced {
-                if type == .openAICompatible {
-                    Picker(L10n.string("providers.protocol"), selection: $providerProtocol) {
-                        Text(L10n.string("providers.protocolChatCompletions")).tag(
-                            ProviderProtocol.openAICompatibleChat)
-                        Text(L10n.string("providers.protocolChatCompletionsOpenai")).tag(
-                            ProviderProtocol.openAIChatCompletions)
-                        Text(L10n.string("providers.protocolResponsesApi")).tag(ProviderProtocol.openAIResponses)
+                HStack {
+                    Button(L10n.string("common.cancel")) { onCancel?() }
+                    Button(isNew ? L10n.string("request.addProvider") : L10n.string("common.update")) {
+                        Task { await saveProvider() }
                     }
-                    .disabled(provider.isBuiltIn)
-                    if providerProtocol == .openAIChatCompletions {
-                        Text(L10n.string("providers.protocolOpenaiHint"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else if providerProtocol == .openAIResponses {
-                        Text(L10n.string("providers.protocolResponsesHint"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    .disabled(
+                        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            || baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                if !provider.isBuiltIn, !isNew {
+                    Button(L10n.string("providers.remove"), role: .destructive) {
+                        confirmProviderDelete = true
                     }
-                }
-                Picker(L10n.string("providers.authType"), selection: $authType) {
-                    Text(L10n.string("providers.authBearerToken")).tag(ProviderAuthType.bearer)
-                    Text(L10n.string("providers.authApiKeyHeader")).tag(ProviderAuthType.apiKeyHeader)
-                    Text(L10n.string("providers.authQueryParameter")).tag(ProviderAuthType.queryParam)
-                    Text(L10n.string("providers.authNone")).tag(ProviderAuthType.none)
-                }
-                .disabled(provider.isBuiltIn)
-                if authType == .apiKeyHeader {
-                    TextField(
-                        L10n.string("providers.headerName"), text: $headerName, prompt: Text("x-api-key"))
-                }
-                if providerProtocol != .openAIResponses {
-                    TextField(
-                        L10n.string("providers.chatEndpoint"), text: $chatEndpoint,
-                        prompt: Text("/chat/completions"))
-                }
-                if type == .openAICompatible,
-                    providerProtocol == .openAIResponses || providerProtocol == .openAIChatCompletions
-                {
-                    TextField(
-                        L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint,
-                        prompt: Text("/responses"))
-                }
-                Text(L10n.string("providers.customHeaders")).font(.caption)
-                ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
-                    HStack {
-                        TextField(
-                            L10n.string("request.customHeaderName"), text: $headers[index].key,
-                            prompt: Text("x-custom-header")
-                        )
-                        .labelsHidden()
-                        .accessibilityLabel(L10n.string("request.customHeaderName"))
-                        TextField(
-                            L10n.string("request.customHeaderValue"), text: $headers[index].value,
-                            prompt: Text("header-value")
-                        )
-                        .labelsHidden()
-                        .accessibilityLabel(L10n.string("request.customHeaderValue"))
-                        Button(role: .destructive) {
-                            headers.remove(at: index)
-                        } label: {
-                            Image(systemName: "trash")
+                } else if provider.isBuiltIn {
+                    Button(
+                        L10n.string(resettingProvider ? "providers.resetting" : "providers.resetToDefault")
+                    ) {
+                        resettingProvider = true
+                        Task {
+                            do {
+                                try await model.providers.resetProvider(provider.id)
+                                onReset?()
+                            } catch {
+                                model.toasts.show(error.localizedDescription)
+                            }
+                            resettingProvider = false
                         }
-                        .help(L10n.string("request.removeHeader"))
-                        .accessibilityLabel(L10n.string("request.removeHeader"))
                     }
+                    .disabled(resettingProvider)
                 }
-                Button(L10n.string("request.addHeader")) { headers.append(HeaderEntry()) }
             }
-            HStack {
-                Button(L10n.string("common.cancel")) { onCancel?() }
-                Button(isNew ? L10n.string("request.addProvider") : L10n.string("common.update")) {
-                    Task { await saveProvider() }
-                }
-                .disabled(
-                    name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        || baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            if !provider.isBuiltIn, !isNew {
-                Button(L10n.string("providers.remove"), role: .destructive) {
-                    confirmProviderDelete = true
-                }
-            } else if provider.isBuiltIn {
-                Button(
-                    L10n.string(resettingProvider ? "providers.resetting" : "providers.resetToDefault")
-                ) {
-                    resettingProvider = true
-                    Task {
-                        do {
-                            try await model.providers.resetProvider(provider.id)
-                            onReset?()
-                        } catch {
-                            model.toasts.show(error.localizedDescription)
-                        }
-                        resettingProvider = false
-                    }
-                }
-                .disabled(resettingProvider)
-            }
+            .frame(maxWidth: .infinity, alignment: .top)
         }
         .onAppear {
             name = provider.name
