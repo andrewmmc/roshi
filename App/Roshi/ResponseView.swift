@@ -7,7 +7,7 @@ struct ResponseView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            VStack(alignment: .leading, spacing: 6) {
                 Picker("", selection: $model.responseTab) {
                     Text(L10n.string("response.chat")).tag(ResponseTab.chat)
                     Text(L10n.string("response.body")).tag(ResponseTab.raw)
@@ -15,8 +15,12 @@ struct ResponseView: View {
                     Text(L10n.string("response.code")).tag(ResponseTab.code)
                 }
                 .pickerStyle(.segmented)
-                Button(L10n.string("common.copyToClipboard")) { model.copyActiveResponse() }
-                Button(L10n.string("response.exportRequestResponse")) { model.exportCurrentRequest() }
+                .labelsHidden()
+                HStack {
+                    Spacer(minLength: 0)
+                    Button(L10n.string("common.copyToClipboard")) { model.copyActiveResponse() }
+                    Button(L10n.string("response.exportRequestResponse")) { model.exportCurrentRequest() }
+                }
             }
 
             if let error = model.response.error {
