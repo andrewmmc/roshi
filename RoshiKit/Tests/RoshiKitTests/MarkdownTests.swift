@@ -1,0 +1,40 @@
+import Testing
+
+@testable import RoshiKit
+
+@Suite struct MarkdownBlockTests {
+    @Test func keepsHeadingsParagraphsListsAndCodeSeparate() {
+        let blocks = markdownBlocks(
+            """
+            # Heading
+
+            Paragraph with **bold**.
+
+            - item one
+            - item two
+
+            1. first
+            2. second
+
+            ```
+            print(1)
+            ```
+            """)
+        #expect(
+            blocks == [
+                MarkdownBlock(kind: .heading(1), text: "Heading"),
+                MarkdownBlock(kind: .paragraph, text: "Paragraph with **bold**."),
+                MarkdownBlock(kind: .unorderedItem, text: "item one"),
+                MarkdownBlock(kind: .unorderedItem, text: "item two"),
+                MarkdownBlock(kind: .orderedItem(1), text: "first"),
+                MarkdownBlock(kind: .orderedItem(2), text: "second"),
+                MarkdownBlock(kind: .code, text: "print(1)"),
+            ])
+    }
+
+    @Test func treatsAnUnclosedFenceAsCodeAndKeepsBlankLinesOutOfParagraphs() {
+        let blocks = markdownBlocks("Before\n\n~~~\nline\n")
+        #expect(blocks.first == MarkdownBlock(kind: .paragraph, text: "Before"))
+        #expect(blocks.last == MarkdownBlock(kind: .code, text: "line\n"))
+    }
+}

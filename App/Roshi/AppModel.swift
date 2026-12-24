@@ -29,6 +29,7 @@ final class AppModel {
     var language = LanguageStore()
     var toasts = ToastStore()
 
+    var workspaceReady = false
     var historyFilters = HistoryFilters()
     var responseTab: ResponseTab = .chat
     var codeLanguage: CodeLanguage = .python
@@ -139,6 +140,7 @@ final class AppModel {
     var client: LLMClient { LLMClient(proxy: proxy.config) }
 
     func bootstrap() async {
+        defer { workspaceReady = true }
         await loadStore("common.resourceProxy") { try await self.proxy.load() }
         catalog = makeCatalogStore()
         await loadStore("common.resourceProviders") { try await self.providers.load() }
@@ -180,6 +182,7 @@ final class AppModel {
     }
 
     func send() {
+        guard workspaceReady else { return }
         guard sendTask == nil else { return }
         if let reason = sendDisabledReason {
             toasts.show(reason)
@@ -200,6 +203,7 @@ final class AppModel {
     }
 
     func requestNewRequest() {
+        guard workspaceReady else { return }
         if response.isLoading || evalRunning || evalJudging {
             toasts.show(L10n.string("navigation.cmdTaskBusy"))
             return
@@ -321,6 +325,7 @@ final class AppModel {
     }
 
     func addTab() {
+        guard workspaceReady else { return }
         switch requestTabOpenBlock(tabCount: tabs.tabs.count, isLoading: response.isLoading) {
         case .limit:
             toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
@@ -381,11 +386,13 @@ final class AppModel {
     }
 
     func closeActiveTab() {
+        guard workspaceReady else { return }
         guard let id = tabs.activeTab?.id else { return }
         requestCloseTab(id)
     }
 
     func duplicateTab() {
+        guard workspaceReady else { return }
         switch requestTabOpenBlock(tabCount: tabs.tabs.count, isLoading: response.isLoading) {
         case .limit:
             toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
@@ -554,6 +561,7 @@ final class AppModel {
     }
 
     func persistActiveTab() {
+        guard tabs.loaded else { return }
         persistTask?.cancel()
         persistTask = nil
         persistGeneration += 1
@@ -576,6 +584,7 @@ final class AppModel {
     }
 
     func schedulePersist() {
+        guard tabs.loaded else { return }
         persistTask?.cancel()
         if hasComposerDraft { draftStatus = .saving }
         persistTask = Task {
@@ -894,6 +903,7 @@ final class AppModel {
     }
 
     func runEval() {
+        guard workspaceReady else { return }
         guard !evalRunning, !evalJudging else { return }
         evalError = nil
         if evalRunners.isEmpty {

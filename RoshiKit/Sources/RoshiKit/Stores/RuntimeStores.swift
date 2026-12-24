@@ -471,6 +471,7 @@ public final class TabStore {
     }
 
     public func persist() async throws {
+        guard loaded else { return }
         let session = PersistedRequestSession(version: 1, activeTabId: activeTabId, tabs: tabs)
         try await database.setSetting(requestSessionKey, encoding: session)
     }

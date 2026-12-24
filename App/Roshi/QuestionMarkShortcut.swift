@@ -62,7 +62,7 @@ struct QuestionMarkShortcut: NSViewRepresentable {
         private var dialogOpen: Bool {
             model.ui.settingsOpen || model.ui.commandPaletteOpen || model.ui.shortcutsOpen || model.ui.aboutOpen
                 || model.historyFiltersOpen || model.showSaveDialog || model.environmentPreviewOpen
-                || model.namePrompt != nil || model.discardAction != nil
+                || model.namePrompt != nil || model.discardAction != nil || model.showEvalSaveDialog
         }
 
         private var isEditingText: Bool {

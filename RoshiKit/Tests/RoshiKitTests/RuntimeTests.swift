@@ -169,6 +169,12 @@ import Testing
         #expect(reloaded.tabs.allSatisfy { $0.response == .empty })
         #expect(reloaded.tabs.contains { $0.label == "gpt" })
 
+        let premature = TabStore(database: database)
+        try await premature.persist()
+        let afterPrematurePersist = TabStore(database: database)
+        try await afterPrematurePersist.load(selection: RequestSelection())
+        #expect(afterPrematurePersist.tabs.contains { $0.label == "gpt" })
+
         let blank = TabStore(database: AppDatabase.inMemory())
         blank.seedBlankIfEmpty(selection: RequestSelection())
         #expect(blank.tabs.count == 1)
