@@ -10,6 +10,7 @@ final class AppModel {
     private let secrets: any SecretStore
     var providers: ProviderStore
     var composer = ComposerStore()
+    var evalComposer = ComposerStore()
     var response = ResponseStore()
     var history: HistoryStore
     var collections: CollectionStore
@@ -44,6 +45,7 @@ final class AppModel {
     var namePrompt: NamePrompt?
     var nameDraft = ""
     var lastSavedEvalId: String?
+    var discardAction: DiscardAction?
     var historyCompareMode = false
     var historyCompareIds: [String] = []
     var historyFiltersOpen = false
@@ -71,6 +73,10 @@ final class AppModel {
         catalog = ModelCatalogStore(api: ModelsAPI(database: database))
     }
 
+    var workspaceComposer: ComposerStore {
+        ui.mainView == .eval ? evalComposer : composer
+    }
+
     var sendDisabledReason: String? {
         if providers.selectedProvider == nil { return L10n.string("request.selectAProvider") }
         if providers.selectedModelId == nil { return L10n.string("request.selectAModel") }
@@ -82,7 +88,29 @@ final class AppModel {
 
     var modalPresented: Bool {
         ui.settingsOpen || ui.commandPaletteOpen || ui.shortcutsOpen || ui.aboutOpen || historyFiltersOpen
-            || showSaveDialog || environmentPreviewOpen || namePrompt != nil
+            || showSaveDialog || environmentPreviewOpen || namePrompt != nil || discardAction != nil
+    }
+
+    var discardTitle: String {
+        switch discardAction {
+        case .closeTab:
+            return L10n.string("navigation.closeTabQuestion")
+        case .newRequest where ui.mainView == .eval:
+            return L10n.string("navigation.discardEvalQuestion")
+        default:
+            return L10n.string("common.discardUnsentChanges")
+        }
+    }
+
+    var discardDescription: String {
+        switch discardAction {
+        case .closeTab:
+            return L10n.string("navigation.closeTabUnsavedDescription")
+        case .newRequest where ui.mainView == .eval:
+            return L10n.string("navigation.discardEvalDescription")
+        default:
+            return L10n.string("common.discardUnsentChangesDescription")
+        }
     }
 
     func cancelActiveWork() {
@@ -109,7 +137,11 @@ final class AppModel {
                 selection: RequestSelection(
                     providerId: providers.selectedProviderId, modelId: providers.selectedModelId,
                     environmentId: environments.selectedEnvironmentId))
-            if let tab = tabs.activeTab { composer.apply(tab.composer) }
+            if let tab = tabs.activeTab {
+                composer.apply(tab.composer)
+                response.apply(tab.response)
+                restoreSelection(tab.selection)
+            }
             await catalog.load()
         } catch {
             loadError = error.localizedDescription
@@ -136,13 +168,129 @@ final class AppModel {
         sendTask?.cancel()
     }
 
+    func requestNewRequest() {
+        if response.isLoading || evalRunning {
+            toasts.show(L10n.string("navigation.cmdTaskBusy"))
+            return
+        }
+        if activeWorkspaceHasUnsavedChanges {
+            discardAction = .newRequest
+            return
+        }
+        performNewRequest()
+    }
+
     func newRequest() {
+        requestNewRequest()
+    }
+
+    func confirmDiscard() {
+        let action = discardAction
+        discardAction = nil
+        switch action {
+        case .newRequest:
+            performNewRequest()
+        case .closeTab(let id):
+            closeTab(id)
+        case .restoreHistory(let id):
+            if let entry = history.entries.first(where: { $0.id == id }) { restoreHistory(entry) }
+        case .loadSavedRequest(let id):
+            if let saved = collections.savedRequests.first(where: { $0.id == id }) { loadSavedRequest(saved) }
+        case nil:
+            break
+        }
+    }
+
+    private func performNewRequest() {
+        if ui.mainView == .eval {
+            cancelEval()
+            evalComposer.reset()
+            response.reset()
+            evalRunners = []
+            evalResults = [:]
+            judgeConfig = JudgeConfig(enabled: false, runner: nil, rubric: defaultJudgeRubric)
+            judgeResult = nil
+            evalError = nil
+            evalCompareIds = []
+            lastSavedEvalId = nil
+            return
+        }
         composer.reset()
         response.reset()
         persistActiveTab()
     }
 
+    private var activeWorkspaceHasUnsavedChanges: Bool {
+        if ui.mainView == .eval { return evalHasUnsavedChanges }
+        return composer.hasUnsavedChanges(sentRequest: response.sentRequest)
+    }
+
+    private var evalHasUnsavedChanges: Bool {
+        let snapshot = evalComposer.snapshot
+        let initial = ComposerSnapshot.initial()
+        if !snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if snapshot.messages.count != 1 || snapshot.messages[0].role != .user
+            || !snapshot.messages[0].content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || snapshot.messages[0].hasAttachments
+        {
+            return true
+        }
+        if snapshot.temperature != initial.temperature || snapshot.maxTokens != initial.maxTokens
+            || snapshot.topP != initial.topP || snapshot.topK != initial.topK
+            || snapshot.frequencyPenalty != initial.frequencyPenalty
+            || snapshot.presencePenalty != initial.presencePenalty || snapshot.paramEnabled != initial.paramEnabled
+            || snapshot.stream != initial.stream
+        {
+            return true
+        }
+        if snapshot.customHeaders.contains(where: {
+            !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) {
+            return true
+        }
+        if !evalRunners.isEmpty || !evalResults.isEmpty || judgeResult != nil { return true }
+        if lastSavedEvalId != nil || !evalCompareIds.isEmpty { return true }
+        return judgeConfig.enabled || judgeConfig.runner != nil || judgeConfig.rubric != defaultJudgeRubric
+    }
+
+    private func tabHasStoredWork(_ id: String) -> Bool {
+        let snapshot: ComposerSnapshot
+        if id == tabs.activeTabId {
+            snapshot = composer.snapshot
+            if response.response != nil || response.error != nil || !response.streamingContent.isEmpty
+                || response.rawResponse != nil
+            {
+                return true
+            }
+        } else if let tab = tabs.tabs.first(where: { $0.id == id }) {
+            snapshot = tab.composer
+            let stored = tab.response
+            if stored.response != nil || stored.error != nil || !stored.streamingContent.isEmpty
+                || stored.rawResponse != nil
+            {
+                return true
+            }
+        } else {
+            return false
+        }
+        if !snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if snapshot.messages.contains(where: {
+            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.hasAttachments
+        }) {
+            return true
+        }
+        return snapshot.customHeaders.contains {
+            !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
     func addTab() {
+        if response.isLoading {
+            toasts.show(L10n.string("request.newTabWhileRunning"))
+            return
+        }
         persistActiveTab()
         guard tabs.addTab(composer: .initial(), selection: currentSelection()) != nil else {
             toasts.show(L10n.string("request.newTabWhileRunning"))
@@ -153,29 +301,55 @@ final class AppModel {
     }
 
     func selectTab(_ id: String) {
+        guard id != tabs.activeTabId else { return }
+        if response.isLoading {
+            toasts.show(L10n.string("request.switchTabWhileRunning"))
+            return
+        }
         persistActiveTab()
         tabs.select(id)
         if let tab = tabs.activeTab {
             composer.apply(tab.composer)
             restoreSelection(tab.selection)
+            response.apply(tab.response)
         }
-        response.reset()
     }
 
     func closeTab(_ id: String) {
+        let closingActive = tabs.activeTabId == id
         tabs.close(id)
-        if let tab = tabs.activeTab {
-            composer.apply(tab.composer)
-            restoreSelection(tab.selection)
+        guard closingActive, let tab = tabs.activeTab else { return }
+        composer.apply(tab.composer)
+        restoreSelection(tab.selection)
+        response.apply(tab.response)
+    }
+
+    func requestCloseTab(_ id: String) {
+        if tabs.tabs.count <= 1 {
+            toasts.show(L10n.string("navigation.cmdMinOneTab"))
+            return
         }
+        if id == tabs.activeTabId && response.isLoading {
+            toasts.show(L10n.string("request.closeTabWhileRunning"))
+            return
+        }
+        if tabHasStoredWork(id) {
+            discardAction = .closeTab(id)
+            return
+        }
+        closeTab(id)
     }
 
     func closeActiveTab() {
         guard let id = tabs.activeTab?.id else { return }
-        closeTab(id)
+        requestCloseTab(id)
     }
 
     func duplicateTab() {
+        if response.isLoading {
+            toasts.show(L10n.string("request.switchTabWhileRunning"))
+            return
+        }
         persistActiveTab()
         guard tabs.duplicateActive() != nil else {
             toasts.show(L10n.string("navigation.cmdTabLimit", ["count": String(maxRequestTabs)]))
@@ -184,38 +358,48 @@ final class AppModel {
         if let tab = tabs.activeTab {
             composer.apply(tab.composer)
             restoreSelection(tab.selection)
+            response.apply(tab.response)
         }
-        response.reset()
     }
 
     func selectAdjacentTab(_ delta: Int) {
+        if response.isLoading {
+            toasts.show(L10n.string("request.switchTabWhileRunning"))
+            return
+        }
+        let previous = tabs.activeTabId
         persistActiveTab()
         tabs.selectAdjacent(delta)
-        if let tab = tabs.activeTab {
-            composer.apply(tab.composer)
-            restoreSelection(tab.selection)
-        }
-        response.reset()
+        guard tabs.activeTabId != previous, let tab = tabs.activeTab else { return }
+        composer.apply(tab.composer)
+        restoreSelection(tab.selection)
+        response.apply(tab.response)
     }
 
     func insertSamplePrompt() {
         let sample = L10n.string("onboarding.samplePrompt")
-        if let index = composer.messages.firstIndex(where: { $0.role == .user }) {
-            var message = composer.messages[index]
+        let target = workspaceComposer
+        if let index = target.messages.firstIndex(where: { $0.role == .user }) {
+            var message = target.messages[index]
             message.content = sample
-            composer.updateMessage(at: index, message)
+            target.updateMessage(at: index, message)
         } else {
-            composer.addMessage(NormalizedMessage(role: .user, content: sample))
+            target.addMessage(NormalizedMessage(role: .user, content: sample))
         }
     }
 
     func copyActiveResponse() {
         let text: String
         if ui.mainView == .eval {
-            text = evalRunners.compactMap {
-                evalResults[$0.id]?.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = evalRunners.compactMap { runner -> (String, String)? in
+                let content = evalResults[runner.id]?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return content.isEmpty ? nil : (runner.label, content)
             }
-            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+            if parts.count == 1 {
+                text = parts[0].1
+            } else {
+                text = parts.map { "## \($0.0)\n\n\($0.1)" }.joined(separator: "\n\n")
+            }
         } else {
             let streamed = response.streamingContent.trimmingCharacters(in: .whitespacesAndNewlines)
             text = streamed.isEmpty ? (response.response?.content ?? "") : streamed
@@ -265,16 +449,16 @@ final class AppModel {
 
     func loadEvalRun(_ record: EvalRunRecord) {
         let request = record.request
-        composer.loadFromHistory(
+        evalComposer.loadFromHistory(
             messages: request.messages, systemPrompt: request.systemPrompt, temperature: request.temperature,
             maxTokens: request.maxTokens, topP: request.topP, topK: request.topK,
             frequencyPenalty: request.frequencyPenalty, presencePenalty: request.presencePenalty,
             paramEnabled: request.paramEnabled ?? PartialParamEnabledState(), stream: request.stream,
-            thinkingEnabled: request.thinkingEnabled ?? composer.snapshot.thinkingEnabled,
-            thinkingBudgetTokens: request.thinkingBudgetTokens ?? composer.snapshot.thinkingBudgetTokens,
-            effort: request.effort ?? composer.snapshot.effort,
-            reasoningMode: request.reasoningMode ?? composer.snapshot.reasoningMode,
-            verbosity: request.verbosity ?? composer.snapshot.verbosity,
+            thinkingEnabled: request.thinkingEnabled ?? evalComposer.snapshot.thinkingEnabled,
+            thinkingBudgetTokens: request.thinkingBudgetTokens ?? evalComposer.snapshot.thinkingBudgetTokens,
+            effort: request.effort ?? evalComposer.snapshot.effort,
+            reasoningMode: request.reasoningMode ?? evalComposer.snapshot.reasoningMode,
+            verbosity: request.verbosity ?? evalComposer.snapshot.verbosity,
             customHeaders: request.customHeaders)
         evalRunners = record.runners
         evalResults = Dictionary(uniqueKeysWithValues: record.results.map { ($0.runnerId, $0) })
@@ -301,10 +485,11 @@ final class AppModel {
 
     var compatibilityPreviewWarnings: [String] {
         guard let provider = providers.selectedProvider else { return [] }
-        let messages = filterComposerMessages(composer.messages)
+        let source = workspaceComposer
+        let messages = filterComposerMessages(source.messages)
         guard !messages.isEmpty else { return [] }
         let compatibility = buildCompatibleRequestFromComposer(
-            composer: composer.snapshot.requestFields, messages: messages, model: providers.selectedModel,
+            composer: source.snapshot.requestFields, messages: messages, model: providers.selectedModel,
             provider: provider, selectedModelId: providers.selectedModelId)
         return compatibility.blockingErrors + compatibility.warnings
     }
@@ -316,7 +501,9 @@ final class AppModel {
         let generation = persistGeneration
         let showDraft = hasComposerDraft
         if showDraft { draftStatus = .saving }
-        tabs.updateActive(composer: composer.snapshot, selection: currentSelection(), label: providers.selectedModelId)
+        tabs.updateActive(
+            composer: composer.snapshot, selection: currentSelection(), label: providers.selectedModelId,
+            response: response.snapshot())
         Task {
             do {
                 try await tabs.persist()
@@ -351,6 +538,14 @@ final class AppModel {
             if let modelId = selection.modelId { try? await providers.selectModel(modelId) }
             environments.selectEnvironment(selection.environmentId)
         }
+    }
+
+    func requestRestoreHistory(_ entry: HistoryEntry) {
+        if composer.hasUnsavedChanges(sentRequest: response.sentRequest) {
+            discardAction = .restoreHistory(entry.id)
+            return
+        }
+        restoreHistory(entry)
     }
 
     func restoreHistory(_ entry: HistoryEntry) {
@@ -388,6 +583,14 @@ final class AppModel {
                 providerId: entry.providerId, modelId: entry.modelId, environmentId: environments.selectedEnvironmentId)
         )
         ui.mainView = .request
+    }
+
+    func requestLoadSavedRequest(_ saved: SavedRequest) {
+        if composer.hasUnsavedChanges(sentRequest: response.sentRequest) {
+            discardAction = .loadSavedRequest(saved.id)
+            return
+        }
+        loadSavedRequest(saved)
     }
 
     func loadSavedRequest(_ saved: SavedRequest) {
@@ -456,7 +659,7 @@ final class AppModel {
             guard let data = try? Data(contentsOf: url) else { continue }
             let mime = guessMimeType(url.lastPathComponent)
             let uri = "data:\(mime);base64,\(data.base64EncodedString())"
-            composer.addAttachment(
+            workspaceComposer.addAttachment(
                 messageIndex: index,
                 MessageAttachment(filename: url.lastPathComponent, mimeType: mime, data: uri))
         }
@@ -496,6 +699,7 @@ final class AppModel {
             tabs = TabStore(database: database)
             catalog = makeCatalogStore()
             composer.reset()
+            evalComposer.reset()
             response.reset()
             historyFilters = HistoryFilters()
             evalRunners = []
@@ -507,7 +711,10 @@ final class AppModel {
             draftStatus = .idle
             loadError = nil
             await bootstrap()
-            if let tab = tabs.activeTab { composer.apply(tab.composer) }
+            if let tab = tabs.activeTab {
+                composer.apply(tab.composer)
+                response.apply(tab.response)
+            }
             toasts.show(L10n.string("settings.resetEntireApplication"))
         } catch {
             loadError = error.localizedDescription
@@ -537,10 +744,11 @@ final class AppModel {
 
     func generatedCode() -> String {
         guard let provider = providers.selectedProvider else { return "" }
+        let source = workspaceComposer
         let interpolated = interpolateComposerFields(
-            messages: filterComposerMessages(composer.messages), systemPrompt: composer.snapshot.systemPrompt,
-            customHeaders: composer.snapshot.customHeaders, environment: environments.selectedEnvironment)
-        var fields = composer.snapshot.requestFields
+            messages: filterComposerMessages(source.messages), systemPrompt: source.snapshot.systemPrompt,
+            customHeaders: source.snapshot.customHeaders, environment: environments.selectedEnvironment)
+        var fields = source.snapshot.requestFields
         fields.messages = interpolated.messages
         fields.systemPrompt = interpolated.systemPrompt
         let compatibility = buildCompatibleRequestFromComposer(
@@ -569,16 +777,17 @@ final class AppModel {
             return
         }
         let shared = EvalSharedRequest(
-            messages: filterComposerMessages(composer.messages), systemPrompt: composer.snapshot.systemPrompt,
-            temperature: composer.snapshot.temperature, maxTokens: composer.snapshot.maxTokens,
-            topP: composer.snapshot.topP,
-            topK: composer.snapshot.topK, frequencyPenalty: composer.snapshot.frequencyPenalty,
-            presencePenalty: composer.snapshot.presencePenalty,
-            paramEnabled: PartialParamEnabledState(composer.snapshot.paramEnabled), stream: composer.snapshot.stream,
-            customHeaders: headersToHistoryEntries(composer.snapshot.customHeaders),
-            thinkingEnabled: composer.snapshot.thinkingEnabled,
-            thinkingBudgetTokens: composer.snapshot.thinkingBudgetTokens, effort: composer.snapshot.effort,
-            reasoningMode: composer.snapshot.reasoningMode, verbosity: composer.snapshot.verbosity)
+            messages: filterComposerMessages(evalComposer.messages), systemPrompt: evalComposer.snapshot.systemPrompt,
+            temperature: evalComposer.snapshot.temperature, maxTokens: evalComposer.snapshot.maxTokens,
+            topP: evalComposer.snapshot.topP,
+            topK: evalComposer.snapshot.topK, frequencyPenalty: evalComposer.snapshot.frequencyPenalty,
+            presencePenalty: evalComposer.snapshot.presencePenalty,
+            paramEnabled: PartialParamEnabledState(evalComposer.snapshot.paramEnabled),
+            stream: evalComposer.snapshot.stream,
+            customHeaders: headersToHistoryEntries(evalComposer.snapshot.customHeaders),
+            thinkingEnabled: evalComposer.snapshot.thinkingEnabled,
+            thinkingBudgetTokens: evalComposer.snapshot.thinkingBudgetTokens, effort: evalComposer.snapshot.effort,
+            reasoningMode: evalComposer.snapshot.reasoningMode, verbosity: evalComposer.snapshot.verbosity)
         let prepared: EvalSharedRequest
         switch prepareEvalSharedRequest(shared, environment: environments.selectedEnvironment) {
         case .ready(let request):
@@ -619,6 +828,25 @@ final class AppModel {
     }
 
     func cancelEval() { evalTask?.cancel() }
+
+    enum DiscardAction: Equatable {
+        case newRequest
+        case closeTab(String)
+        case restoreHistory(String)
+        case loadSavedRequest(String)
+    }
+
+    func prepareEvalWorkspace() {
+        guard !evalHasUnsavedChanges else { return }
+        let snapshot = composer.snapshot
+        let hasPrompt =
+            !snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || snapshot.messages.contains {
+                !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.hasAttachments
+            }
+        guard hasPrompt else { return }
+        evalComposer.apply(snapshot)
+    }
 
     func beginSaveRequest() {
         if let id = composer.snapshot.activeSavedRequestId,
@@ -669,6 +897,18 @@ final class AppModel {
         else { return }
         record.results[index] = result
         Task { try? await evalRuns.save(record) }
+    }
+
+    func comparePromptAcrossModels() {
+        evalComposer.apply(composer.snapshot)
+        if let providerId = providers.selectedProviderId, let modelId = providers.selectedModelId {
+            addEvalRunner(providerId: providerId, modelId: modelId)
+        }
+        evalError = nil
+        evalCompareIds = []
+        if lastSavedEvalId == nil { judgeResult = nil }
+        ui.mainView = .eval
+        toasts.show(L10n.string("request.compareToast"))
     }
 
     func addEvalRunner(providerId: String, modelId: String) {

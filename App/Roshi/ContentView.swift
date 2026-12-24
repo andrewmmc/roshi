@@ -1,3 +1,4 @@
+import AppKit
 import RoshiKit
 import SwiftUI
 
@@ -56,6 +57,18 @@ struct ContentView: View {
             Button(L10n.string("common.cancel"), role: .cancel) { model.namePrompt = nil }
             Button(L10n.string("common.save")) { Task { await model.applyNamePrompt() } }
         }
+        .alert(
+            model.discardTitle,
+            isPresented: Binding(
+                get: { model.discardAction != nil },
+                set: { if !$0 { model.discardAction = nil } }
+            )
+        ) {
+            Button(L10n.string("common.cancel"), role: .cancel) { model.discardAction = nil }
+            Button(L10n.string("common.discard"), role: .destructive) { model.confirmDiscard() }
+        } message: {
+            Text(model.discardDescription)
+        }
         .overlay(alignment: .bottom) {
             ToastBanner(store: model.toasts)
         }
@@ -67,6 +80,10 @@ struct ContentView: View {
             }
         }
         .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
+        .onChange(of: model.ui.mainView) { _, view in
+            if view == .eval { model.prepareEvalWorkspace() }
+        }
+        .task { claimCloseTabShortcut() }
         .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
         .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
         .onChange(of: model.environments.selectedEnvironmentId) { _, _ in
@@ -98,7 +115,7 @@ struct ContentView: View {
                             .buttonStyle(.bordered)
                             .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
                             .contextMenu {
-                                Button(L10n.string("common.delete")) { model.closeTab(tab.id) }
+                                Button(L10n.string("common.delete")) { model.requestCloseTab(tab.id) }
                             }
                         }
                         Button {
@@ -239,6 +256,21 @@ struct ContentView: View {
 
     private var namePromptPresented: Binding<Bool> {
         Binding(get: { model.namePrompt != nil }, set: { if !$0 { model.namePrompt = nil } })
+    }
+
+    /// File > Close owns Command-W by default, which would close the window instead of the request tab.
+    private func claimCloseTabShortcut() {
+        DispatchQueue.main.async {
+            guard let menus = NSApp.mainMenu?.items else { return }
+            for menuItem in menus {
+                guard let submenu = menuItem.submenu else { continue }
+                let closesWindow = submenu.items.contains { $0.action == #selector(NSWindow.performClose(_:)) }
+                guard closesWindow else { continue }
+                for item in submenu.items where item.keyEquivalent.lowercased() == "w" {
+                    item.keyEquivalent = ""
+                }
+            }
+        }
     }
 }
 

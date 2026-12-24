@@ -19,13 +19,20 @@ struct RoshiApp: App {
             CommandGroup(replacing: .newItem) {
                 Button(L10n.string("navigation.newTab")) { model.addTab() }
                     .keyboardShortcut("t", modifiers: .command)
-                Button(L10n.string("navigation.newRequest")) { model.newRequest() }
+                Button(L10n.string("navigation.newRequest")) { model.requestNewRequest() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }
             CommandMenu(L10n.string("navigation.request")) {
-                Button(L10n.string("request.send")) { model.send() }
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(model.response.isLoading || model.sendDisabledReason != nil)
+                Button(
+                    L10n.string(model.ui.mainView == .eval ? "eval.runEval" : "request.send")
+                ) {
+                    if model.ui.mainView == .eval { model.runEval() } else { model.send() }
+                }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(
+                    model.ui.mainView == .eval
+                        ? model.evalRunning || model.evalRunners.isEmpty
+                        : model.response.isLoading || model.sendDisabledReason != nil)
                 Button(L10n.string("common.cancel")) {
                     if model.ui.mainView == .eval { model.cancelEval() } else { model.cancelSend() }
                 }

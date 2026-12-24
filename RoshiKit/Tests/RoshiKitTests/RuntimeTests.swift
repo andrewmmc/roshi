@@ -107,4 +107,40 @@ import Testing
         #expect(secrets.secret(for: await store.providers[0].id) == "secret-key")
         #expect(await store.providers[0].apiKey == "secret-key")
     }
+
+    @Test @MainActor func requestTabsRestoreResponsesAndLegacySessions() async throws {
+        let response = ResponseStore()
+        response.response = NormalizedResponse(
+            id: "r1", model: "gpt", content: "hello", finishReason: "stop", usage: nil)
+        response.sentRequest = NormalizedRequest(
+            messages: [NormalizedMessage(role: .user, content: "hi")], model: "gpt", stream: false)
+        response.statusCode = 200
+        let snapshot = response.snapshot()
+        let restored = ResponseStore()
+        restored.apply(snapshot)
+        #expect(restored.response?.content == "hello")
+        #expect(restored.sentRequest?.messages.first?.content == "hi")
+        #expect(restored.statusCode == 200)
+        #expect(restored.isLoading == false)
+
+        let database = AppDatabase.inMemory()
+        let tabs = TabStore(database: database)
+        try await tabs.load(selection: RequestSelection())
+        tabs.updateActive(
+            composer: .initial(), selection: RequestSelection(), label: "gpt", response: snapshot)
+        #expect(tabs.addTab(composer: .initial(), selection: RequestSelection()) != nil)
+        try await tabs.persist()
+
+        let reloaded = TabStore(database: database)
+        try await reloaded.load(selection: RequestSelection())
+        let saved = reloaded.tabs.first { $0.response.response?.content == "hello" }
+        #expect(saved?.response.statusCode == 200)
+
+        let legacy = """
+            {"id":"tab-1","label":"Draft","composer":\(String(decoding: try JSONEncoder().encode(ComposerSnapshot.initial()), as: UTF8.self)),"selection":{}}
+            """
+        let decoded = try JSONDecoder().decode(RequestTab.self, from: Data(legacy.utf8))
+        #expect(decoded.response == .empty)
+        #expect(decoded.label == "Draft")
+    }
 }

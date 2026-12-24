@@ -8,7 +8,7 @@ struct EvalView: View {
 
     var body: some View {
         HSplitView {
-            ComposerView(model: model)
+            ComposerView(model: model, composer: model.evalComposer)
                 .frame(minWidth: 280)
             VStack(alignment: .leading, spacing: 8) {
                 Text(L10n.string("eval.runnersHint"))

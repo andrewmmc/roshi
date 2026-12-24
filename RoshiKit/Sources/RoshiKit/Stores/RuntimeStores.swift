@@ -218,6 +218,74 @@ public final class ResponseStore {
         isLoading = false
         isStreaming = false
     }
+
+    public func snapshot() -> ResponseSnapshot {
+        ResponseSnapshot(
+            response: response, streamingContent: streamingContent, rawRequest: rawRequest, rawResponse: rawResponse,
+            requestUrl: requestUrl, requestHeaders: requestHeaders, responseHeaders: responseHeaders, error: error,
+            errorDetail: errorDetail, durationMs: durationMs, statusCode: statusCode, ttftMs: ttftMs,
+            sentRequest: sentRequest, compatibilityWarnings: compatibilityWarnings)
+    }
+
+    public func apply(_ snapshot: ResponseSnapshot) {
+        reset()
+        response = snapshot.response
+        streamingContent = snapshot.streamingContent
+        rawRequest = snapshot.rawRequest
+        rawResponse = snapshot.rawResponse
+        requestUrl = snapshot.requestUrl
+        requestHeaders = snapshot.requestHeaders
+        responseHeaders = snapshot.responseHeaders
+        error = snapshot.error
+        errorDetail = snapshot.errorDetail
+        durationMs = snapshot.durationMs
+        statusCode = snapshot.statusCode
+        ttftMs = snapshot.ttftMs
+        sentRequest = snapshot.sentRequest
+        compatibilityWarnings = snapshot.compatibilityWarnings
+    }
+}
+
+public struct ResponseSnapshot: Codable, Sendable, Hashable {
+    public var response: NormalizedResponse?
+    public var streamingContent: String
+    public var rawRequest: JSONValue?
+    public var rawResponse: JSONValue?
+    public var requestUrl: String?
+    public var requestHeaders: OrderedHeaders?
+    public var responseHeaders: OrderedHeaders?
+    public var error: String?
+    public var errorDetail: String?
+    public var durationMs: Int?
+    public var statusCode: Int?
+    public var ttftMs: Int?
+    public var sentRequest: NormalizedRequest?
+    public var compatibilityWarnings: [String]
+
+    public init(
+        response: NormalizedResponse? = nil, streamingContent: String = "", rawRequest: JSONValue? = nil,
+        rawResponse: JSONValue? = nil, requestUrl: String? = nil, requestHeaders: OrderedHeaders? = nil,
+        responseHeaders: OrderedHeaders? = nil, error: String? = nil, errorDetail: String? = nil,
+        durationMs: Int? = nil, statusCode: Int? = nil, ttftMs: Int? = nil, sentRequest: NormalizedRequest? = nil,
+        compatibilityWarnings: [String] = []
+    ) {
+        self.response = response
+        self.streamingContent = streamingContent
+        self.rawRequest = rawRequest
+        self.rawResponse = rawResponse
+        self.requestUrl = requestUrl
+        self.requestHeaders = requestHeaders
+        self.responseHeaders = responseHeaders
+        self.error = error
+        self.errorDetail = errorDetail
+        self.durationMs = durationMs
+        self.statusCode = statusCode
+        self.ttftMs = ttftMs
+        self.sentRequest = sentRequest
+        self.compatibilityWarnings = compatibilityWarnings
+    }
+
+    public static let empty = ResponseSnapshot()
 }
 
 public struct RequestSelection: Codable, Sendable, Hashable {
@@ -237,12 +305,26 @@ public struct RequestTab: Codable, Sendable, Hashable, Identifiable {
     public var label: String
     public var composer: ComposerSnapshot
     public var selection: RequestSelection
+    public var response: ResponseSnapshot
 
-    public init(id: String = makeID(), label: String, composer: ComposerSnapshot, selection: RequestSelection) {
+    public init(
+        id: String = makeID(), label: String, composer: ComposerSnapshot, selection: RequestSelection,
+        response: ResponseSnapshot = .empty
+    ) {
         self.id = id
         self.label = label
         self.composer = composer
         self.selection = selection
+        self.response = response
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        label = try container.decode(String.self, forKey: .label)
+        composer = try container.decode(ComposerSnapshot.self, forKey: .composer)
+        selection = try container.decode(RequestSelection.self, forKey: .selection)
+        response = try container.decodeIfPresent(ResponseSnapshot.self, forKey: .response) ?? .empty
     }
 }
 
@@ -272,7 +354,8 @@ public final class TabStore {
             tabs = Array(stored.tabs.prefix(maxRequestTabs))
             activeTabId = tabs.contains(where: { $0.id == stored.activeTabId }) ? stored.activeTabId : tabs[0].id
         } else {
-            let tab = RequestTab(label: L10n.string("navigation.newTab"), composer: .initial(), selection: selection)
+            let tab = RequestTab(
+                label: L10n.string("navigation.newTab"), composer: .initial(), selection: selection, response: .empty)
             tabs = [tab]
             activeTabId = tab.id
         }
@@ -282,9 +365,12 @@ public final class TabStore {
     public var activeTab: RequestTab? { tabs.first { $0.id == activeTabId } }
 
     @discardableResult
-    public func addTab(composer: ComposerSnapshot, selection: RequestSelection) -> RequestTab? {
+    public func addTab(
+        composer: ComposerSnapshot, selection: RequestSelection, response: ResponseSnapshot = .empty
+    ) -> RequestTab? {
         guard tabs.count < maxRequestTabs else { return nil }
-        let tab = RequestTab(label: L10n.string("navigation.newTab"), composer: composer, selection: selection)
+        let tab = RequestTab(
+            label: L10n.string("navigation.newTab"), composer: composer, selection: selection, response: response)
         tabs.append(tab)
         activeTabId = tab.id
         return tab
@@ -304,7 +390,7 @@ public final class TabStore {
     @discardableResult
     public func duplicateActive() -> RequestTab? {
         guard let tab = activeTab else { return nil }
-        return addTab(composer: tab.composer, selection: tab.selection)
+        return addTab(composer: tab.composer, selection: tab.selection, response: tab.response)
     }
 
     public func selectAdjacent(_ delta: Int) {
@@ -313,10 +399,13 @@ public final class TabStore {
         activeTabId = tabs[next].id
     }
 
-    public func updateActive(composer: ComposerSnapshot, selection: RequestSelection, label: String?) {
+    public func updateActive(
+        composer: ComposerSnapshot, selection: RequestSelection, label: String?, response: ResponseSnapshot
+    ) {
         guard let index = tabs.firstIndex(where: { $0.id == activeTabId }) else { return }
         tabs[index].composer = composer
         tabs[index].selection = selection
+        tabs[index].response = response
         if let label, !label.isEmpty { tabs[index].label = label }
     }
 
