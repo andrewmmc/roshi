@@ -101,11 +101,15 @@ public struct LLMClient: Sendable {
         urlRequest.httpMethod = "POST"
         urlRequest.httpBody = Data(body.serialized().utf8)
         for entry in headers { urlRequest.setValue(entry.value, forHTTPHeaderField: entry.key) }
-        urlRequest.timeoutInterval =
-            request.stream ? options.timeout + options.streamIdleTimeout : options.timeout
+        // Idle timeout is a fallback. The web client uses a wall-clock deadline:
+        // the whole non-streaming response, or response headers for a stream.
+        urlRequest.timeoutInterval = options.timeout
 
         let started = Date()
-        let (bytes, response) = try await session.bytes(for: urlRequest)
+        let requestToSend = urlRequest
+        let (bytes, response) = try await withWallClockTimeout(options.timeout) {
+            try await self.session.bytes(for: requestToSend)
+        }
         guard let http = response as? HTTPURLResponse else {
             throw AppError("request.invalidResponse", message: "Invalid response")
         }
@@ -117,7 +121,7 @@ public struct LLMClient: Sendable {
         func duration() -> Int { Int((Date().timeIntervalSince(started) * 1000).rounded()) }
 
         if !(200...299).contains(http.statusCode) {
-            let text = try await collect(bytes)
+            let text = try await readBody(bytes, stream: request.stream, started: started, timeout: options.timeout)
             let parsed = parseJSONObject(text)
             let detail = parsed.map { $0.serialized() } ?? text
             throw RequestError(
@@ -133,7 +137,7 @@ public struct LLMClient: Sendable {
                 onStreamChunk: onStreamChunk)
         }
 
-        let text = try await collect(bytes)
+        let text = try await readBody(bytes, stream: false, started: started, timeout: options.timeout)
         guard let raw = parseJSONObject(text) else {
             let message = L10n.string("request.invalidJson")
             throw RequestError(
@@ -153,6 +157,15 @@ public struct LLMClient: Sendable {
             response: parsed, rawRequest: body, rawResponse: raw, requestUrl: logUrl, requestHeaders: headers,
             responseHeaders: responseHeaders, durationMs: duration(), statusCode: http.statusCode,
             warning: responseError)
+    }
+
+    private func readBody(
+        _ bytes: URLSession.AsyncBytes, stream: Bool, started: Date, timeout: TimeInterval
+    ) async throws -> String {
+        if stream { return try await collect(bytes) }
+        let remaining = timeout - Date().timeIntervalSince(started)
+        if remaining <= 0 { throw URLError(.timedOut) }
+        return try await withWallClockTimeout(remaining) { try await collect(bytes) }
     }
 
     private func streamWithIdleTimeout(
@@ -347,6 +360,22 @@ private final class StreamIdleClock: @unchecked Sendable {
 func parseJSONObject(_ text: String) -> JSONValue? {
     guard let parsed = try? JSONValue.parse(text), case .object = parsed else { return nil }
     return parsed
+}
+
+/// Cancels the in-flight request when the wall-clock deadline passes.
+func withWallClockTimeout<T: Sendable>(
+    _ timeout: TimeInterval, operation: @escaping @Sendable () async throws -> T
+) async throws -> T {
+    try await withThrowingTaskGroup(of: T.self) { group in
+        group.addTask { try await operation() }
+        group.addTask {
+            try await Task.sleep(for: .seconds(timeout))
+            throw URLError(.timedOut)
+        }
+        guard let value = try await group.next() else { throw CancellationError() }
+        group.cancelAll()
+        return value
+    }
 }
 
 func collect(_ bytes: URLSession.AsyncBytes) async throws -> String {
