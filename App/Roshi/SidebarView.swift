@@ -20,7 +20,7 @@ struct SidebarView: View {
             case .evals: evals
             }
         }
-        .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+        .navigationSplitViewColumnWidth(min: 180, ideal: 240)
     }
 
     private var history: some View {
@@ -28,10 +28,12 @@ struct SidebarView: View {
             HistorySearchField(model: model)
             HStack {
                 Picker(L10n.string("history.filter"), selection: $model.historyFilters.status) {
-                    Text(L10n.string("history.filter")).tag(HistoryStatusFilter.all)
+                    Text(L10n.string("common.all")).tag(HistoryStatusFilter.all)
                     Text(L10n.string("response.complete")).tag(HistoryStatusFilter.success)
                     Text(L10n.string("response.error")).tag(HistoryStatusFilter.error)
                 }
+                .labelsHidden()
+                .frame(maxWidth: 120)
                 Button(L10n.string("history.filtersTitle")) { model.historyFiltersOpen = true }
             }
             .padding(.horizontal, 8)

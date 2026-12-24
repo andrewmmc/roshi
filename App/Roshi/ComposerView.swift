@@ -18,11 +18,12 @@ struct ComposerView: View {
                     Button(L10n.string("request.addMessage")) {
                         model.composer.addMessage(NormalizedMessage(role: .user, content: ""))
                     }
+                    parameters
+                    compatibilitySummary
+                    headers
                 }
             }
-
-            parameters
-            headers
+            .frame(minHeight: 180)
 
             HStack {
                 Toggle(L10n.string("request.stream"), isOn: $model.composer.snapshot.stream)
@@ -168,6 +169,30 @@ struct ComposerView: View {
             }
         }
         .font(.callout)
+    }
+
+    private var compatibilitySummary: some View {
+        let items = buildModelCompatibilitySummary(model.providers.selectedCapabilities)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.string("request.modelCompatibility"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            LazyVGrid(
+                columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], alignment: .leading
+            ) {
+                ForEach(items, id: \.labelKey) { item in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(L10n.string(item.labelKey)).font(.caption2).foregroundStyle(.secondary)
+                        Text(item.valueKey.map { L10n.string($0) } ?? item.value ?? L10n.string("common.unknown"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(item.supported ? Color.primary : Color.orange)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var headers: some View {

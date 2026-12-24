@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Replaced the Tauri and React desktop app with a native macOS SwiftUI client. Request history, collections, environments, and settings are stored as local JSON, and API keys stay in the Keychain.
+
 ### Fixed
 
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels

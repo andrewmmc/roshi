@@ -73,9 +73,10 @@ Status: checkpoint committed.
 
 ## Completion gates
 
-- [ ] Typecheck, full test suite, and lint pass after every phase.
+The checks below describe the native macOS app. Browser overflow checks no longer apply.
+
+- [ ] `swift format lint --strict`, `swift test`, and a Release `xcodebuild` pass.
 - [ ] Each phase receives its own commit.
-- [ ] Desktop and compact-width browser checks show no horizontal overflow.
-- [ ] Keyboard-only checks cover setup, tab navigation, commands, and sidebar
-      collapse/restore.
+- [ ] The request, settings, and response layouts stay usable at the minimum window size.
+- [ ] Keyboard checks cover setup, tab navigation, commands, and settings dismissal.
 - [ ] Final audit verifies every item above from current code and runtime state.
