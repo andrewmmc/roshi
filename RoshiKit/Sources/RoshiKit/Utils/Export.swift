@@ -194,6 +194,15 @@ public func codeSnippetExportFile(code: String, label: String, now: Date = Date(
         contents: code, mimeType: "text/plain", fileExtension: ext)
 }
 
+/// Saved eval runs use the same redaction as the web client, including secret environment values.
+public func redactedEvalRunRecord(
+    _ record: EvalRunRecord, providers: [ProviderConfig], secrets: [String] = []
+) throws -> EvalRunRecord {
+    try RoshiJSON.fromJSONValue(
+        EvalRunRecord.self,
+        redactExportData(RoshiJSON.toJSONValue(record), providers: providers, additionalSecrets: secrets))
+}
+
 public func evalRunJSONExportFile(_ record: EvalRunRecord, providers: [ProviderConfig]) throws -> ExportFile {
     let data = try RoshiJSON.toJSONValue(record)
     let envelope = redactExportData(

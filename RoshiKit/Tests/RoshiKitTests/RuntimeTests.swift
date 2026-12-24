@@ -327,4 +327,64 @@ import Testing
         #expect(missingProvider.providerId == nil)
         #expect(historyRestoreWarning(missingProvider)?.key == "history.restoreProviderMissing")
     }
+
+    @Test func sendDropsAMessageThatInterpolatesToBlank() {
+        let environment = Environment(
+            name: "dev",
+            variables: [
+                EnvironmentVariable(key: "blank", value: "  "),
+                EnvironmentVariable(key: "customer", value: "Acme"),
+            ])
+        let blank = prepareComposerSend(
+            messages: [NormalizedMessage(role: .user, content: "{{blank}}")], systemPrompt: "",
+            customHeaders: [HeaderEntry(key: "X-Customer", value: "{{customer}}")], environment: environment)
+        #expect(blank.messages.isEmpty)
+        #expect(blank.customHeaders.first?.value == "Acme")
+        #expect(blank.missingVariables.isEmpty)
+
+        let kept = prepareComposerSend(
+            messages: [
+                NormalizedMessage(role: .user, content: "{{blank}}"),
+                NormalizedMessage(role: .user, content: "Hello {{customer}}"),
+            ], systemPrompt: "Use {{customer}}", customHeaders: [], environment: environment)
+        #expect(kept.messages.map(\.content) == ["Hello Acme"])
+        #expect(kept.systemPrompt == "Use Acme")
+    }
+
+    @Test func historyStoresTheCombinedProviderError() {
+        #expect(
+            historyErrorText(summary: "Provider returned HTTP 401", detail: "invalid key")
+                == "Provider returned HTTP 401: invalid key")
+        #expect(historyErrorText(summary: "Provider returned HTTP 500", detail: nil) == "Provider returned HTTP 500")
+        #expect(historyErrorText(summary: "Provider returned HTTP 500", detail: "") == "Provider returned HTTP 500")
+        #expect(historyErrorText(summary: nil, detail: "offline") == "offline")
+    }
+
+    @Test func savedEvalRunsRedactSecretEnvironmentValues() throws {
+        let environment = Environment(
+            name: "dev",
+            variables: [
+                EnvironmentVariable(key: "OPENAI_API_KEY", value: "sk-eval-secret"),
+                EnvironmentVariable(key: "topic", value: "latency"),
+                EnvironmentVariable(key: "token", value: ""),
+            ])
+        #expect(executionRedactionSecrets(environment) == ["sk-eval-secret"])
+        var configured = provider()
+        configured.apiKey = "sk-provider"
+        let record = EvalRunRecord(
+            request: EvalSharedRequest(
+                messages: [NormalizedMessage(role: .user, content: "Use sk-eval-secret for latency")],
+                systemPrompt: "key sk-provider", temperature: 1, maxTokens: 16, topP: 1, topK: 0,
+                frequencyPenalty: 0, presencePenalty: 0, paramEnabled: nil, stream: false,
+                customHeaders: [HistoryHeaderEntry(key: "Authorization", value: "Bearer sk-provider")]),
+            runners: [], results: [EvalRunResult(runnerId: "r", content: "echo sk-eval-secret")],
+            judgeConfig: JudgeConfig(enabled: false, runner: nil, rubric: ""))
+        let redacted = try redactedEvalRunRecord(
+            record, providers: [configured], secrets: executionRedactionSecrets(environment))
+        #expect(redacted.request.messages.first?.content.contains("sk-eval-secret") == false)
+        #expect(redacted.request.messages.first?.content.contains("latency") == true)
+        #expect(redacted.request.systemPrompt.contains("sk-provider") == false)
+        #expect(redacted.request.customHeaders.first?.value == "REDACTED")
+        #expect(redacted.results.first?.content.contains("sk-eval-secret") == false)
+    }
 }
