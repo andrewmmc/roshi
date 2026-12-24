@@ -83,6 +83,15 @@ struct SidebarView: View {
                 Button(L10n.string("history.filtersTitle")) { model.historyFiltersOpen = true }
             }
             .padding(.horizontal, 8)
+            if !model.historyFilters.isDefault {
+                Text(
+                    "\(L10n.string("history.filtersActive")) \(L10n.string("history.filterCount", ["filtered": String(filteredHistory.count), "total": String(model.history.entries.count)]))"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, 8)
+            }
             List {
                 if model.history.entries.isEmpty {
                     listEmptyState(title: "history.empty", description: "history.description")
@@ -186,12 +195,6 @@ struct SidebarView: View {
                 DiffTextView(segments: diffWords(promptA, promptB))
             }
             .frame(maxHeight: 100)
-            Text(L10n.string("response.title")).font(.caption2).foregroundStyle(.secondary)
-            ScrollView {
-                DiffTextView(
-                    segments: diffWords(first.response?.content ?? "", second.response?.content ?? ""))
-            }
-            .frame(maxHeight: 100)
         }
         .padding(8)
     }
@@ -256,6 +259,13 @@ struct SidebarView: View {
                 TextField(L10n.string("collections.search"), text: $model.evalSearch)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(L10n.string("eval.searchCollectionsAria"))
+                Button {
+                    model.requestNewRequest()
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                }
+                .help(L10n.string("navigation.newRequest"))
+                .accessibilityLabel(L10n.string("navigation.newRequest"))
                 Button(L10n.string("collections.newFolder")) {
                     model.nameDraft = ""
                     model.namePrompt = .newEvalFolder
@@ -374,7 +384,7 @@ struct SidebarView: View {
                 model.nameDraft = saved.name
                 model.namePrompt = .renameRequest(saved.id)
             }
-            Menu(L10n.string("collections.folder")) {
+            Menu(L10n.string("eval.moveTo")) {
                 Button(L10n.string("collections.ungrouped")) {
                     Task { await model.moveSavedRequest(saved.id, to: nil) }
                 }
@@ -452,7 +462,7 @@ struct SidebarView: View {
                 model.nameDraft = record.name ?? ""
                 model.namePrompt = .renameEvalRun(record.id)
             }
-            Menu(L10n.string("collections.folder")) {
+            Menu(L10n.string("eval.moveTo")) {
                 Button(L10n.string("collections.ungrouped")) {
                     Task { await model.moveEvalRun(record.id, to: nil) }
                 }

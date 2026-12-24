@@ -25,10 +25,13 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L10n.string("request.systemPrompt"), text: $composer.snapshot.systemPrompt, axis: .vertical)
-                .lineLimit(2...4)
-                .textFieldStyle(.roundedBorder)
-                .disabled(composerLocked)
+            TextField(
+                L10n.string("request.optionalSystemPrompt"), text: $composer.snapshot.systemPrompt, axis: .vertical
+            )
+            .lineLimit(2...4)
+            .textFieldStyle(.roundedBorder)
+            .disabled(composerLocked)
+            .accessibilityLabel(L10n.string("request.systemPrompt"))
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -146,14 +149,27 @@ struct ComposerView: View {
             TextEditor(text: contentBinding(index))
                 .font(.body)
                 .frame(minHeight: 72)
+                .overlay(alignment: .topLeading) {
+                    if message.content.isEmpty {
+                        Text(L10n.string("request.messagePlaceholder", ["role": roleLabel(message.role)]))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
                 .disabled(composerLocked)
                 .focusable(!composerLocked)
+                .accessibilityLabel(
+                    L10n.string(
+                        "request.messageAria",
+                        ["role": roleLabel(message.role), "index": String(index + 1)]))
             if let attachments = message.attachments, !attachments.isEmpty {
                 ForEach(attachments) { attachment in
                     HStack {
                         Text(attachment.filename).font(.caption)
-                        Button(L10n.string("common.delete")) {
+                        Button(L10n.string("request.removeAttachment", ["name": attachment.filename])) {
                             composer.removeAttachment(messageIndex: index, attachmentId: attachment.id)
                         }
                     }
@@ -672,6 +688,14 @@ struct ComposerView: View {
         Binding(
             get: { composer.snapshot.paramEnabled[key] },
             set: { composer.setParamEnabled(key, $0) })
+    }
+
+    private func roleLabel(_ role: MessageRole) -> String {
+        switch role {
+        case .user: L10n.string("request.user")
+        case .assistant: L10n.string("request.assistant")
+        case .system: L10n.string("request.system")
+        }
     }
 
     private func roleBinding(_ index: Int) -> Binding<MessageRole> {

@@ -29,7 +29,6 @@ final class AppModel {
     var language = LanguageStore()
     var toasts = ToastStore()
 
-    var loadError: String?
     var historyFilters = HistoryFilters()
     var responseTab: ResponseTab = .chat
     var codeLanguage: CodeLanguage = .python
@@ -140,27 +139,44 @@ final class AppModel {
     var client: LLMClient { LLMClient(proxy: proxy.config) }
 
     func bootstrap() async {
+        await loadStore("common.resourceProxy") { try await self.proxy.load() }
+        catalog = makeCatalogStore()
+        await loadStore("common.resourceProviders") { try await self.providers.load() }
+        await loadStore("common.resourceHistory") { try await self.history.load() }
+        await loadStore("common.resourceCollections") { try await self.collections.load() }
+        await loadStore("common.resourceEnvironments") { try await self.environments.load() }
+        await loadStore("common.resourceEvalRuns") { try await self.evalRuns.load() }
+        let selection = RequestSelection(
+            providerId: providers.selectedProviderId, modelId: providers.selectedModelId,
+            environmentId: environments.selectedEnvironmentId)
         do {
-            try await proxy.load()
-            catalog = makeCatalogStore()
-            try await providers.load()
-            try await history.load()
-            try await collections.load()
-            try await environments.load()
-            try await evalRuns.load()
-            try await tabs.load(
-                selection: RequestSelection(
-                    providerId: providers.selectedProviderId, modelId: providers.selectedModelId,
-                    environmentId: environments.selectedEnvironmentId))
-            if let tab = tabs.activeTab {
-                composer.apply(tab.composer)
-                response.apply(tab.response)
-                restoreSelection(tab.selection)
-            }
-            await catalog.load()
+            try await tabs.load(selection: selection)
         } catch {
-            loadError = error.localizedDescription
+            reportLoadFailure("common.unknown", error)
+            tabs.seedBlankIfEmpty(selection: selection)
         }
+        if let tab = tabs.activeTab {
+            composer.apply(tab.composer)
+            response.apply(tab.response)
+            restoreSelection(tab.selection)
+        }
+        await catalog.load()
+    }
+
+    private func loadStore(_ resourceKey: String, _ load: () async throws -> Void) async {
+        do {
+            try await load()
+        } catch {
+            reportLoadFailure(resourceKey, error)
+        }
+    }
+
+    private func reportLoadFailure(_ resourceKey: String, _ error: Error) {
+        toasts.show(
+            L10n.string(
+                "common.loadFailed",
+                ["resource": L10n.string(resourceKey), "detail": error.localizedDescription]),
+            duration: 6)
     }
 
     func send() {
@@ -793,7 +809,6 @@ final class AppModel {
             historyCompareMode = false
             historyCompareIds = []
             draftStatus = .idle
-            loadError = nil
             await bootstrap()
             if let tab = tabs.activeTab {
                 composer.apply(tab.composer)
@@ -801,7 +816,7 @@ final class AppModel {
             }
             toasts.show(L10n.string("settings.resetEntireApplication"))
         } catch {
-            loadError = error.localizedDescription
+            reportLoadFailure("common.resourceProviders", error)
         }
     }
 
