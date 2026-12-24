@@ -1,0 +1,295 @@
+import RoshiKit
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        TabView(selection: $model.ui.settingsPage) {
+            general.tabItem { Text(L10n.string("settings.general")) }.tag(SettingsPage.general)
+            proxy.tabItem { Text(L10n.string("settings.proxy")) }.tag(SettingsPage.proxy)
+            providers.tabItem { Text(L10n.string("settings.providers")) }.tag(SettingsPage.providers)
+            environments.tabItem { Text(L10n.string("settings.environments")) }.tag(SettingsPage.environments)
+            models.tabItem { Text(L10n.string("settings.models")) }.tag(SettingsPage.models)
+        }
+        .padding()
+    }
+
+    private var general: some View {
+        Form {
+            Picker(L10n.string("settings.appearance"), selection: themeBinding) {
+                Text("System").tag(ThemePreference.system)
+                Text("Light").tag(ThemePreference.light)
+                Text(L10n.string("settings.darkMode")).tag(ThemePreference.dark)
+            }
+            Picker(L10n.string("settings.language"), selection: languageBinding) {
+                ForEach(AppLanguage.allCases, id: \.self) { language in
+                    Text(language.displayName).tag(language)
+                }
+            }
+            Button(L10n.string("settings.resetProvidersOnly")) {
+                Task { try? await model.providers.resetAllProviders() }
+            }
+        }
+    }
+
+    private var proxy: some View {
+        Form {
+            TextField("HTTP", text: proxyBinding(\.httpProxy))
+            TextField("HTTPS", text: proxyBinding(\.httpsProxy))
+            TextField("No proxy", text: proxyBinding(\.noProxy))
+            Button(L10n.string("common.save")) {
+                Task { try? await model.proxy.save(model.proxy.config) }
+            }
+        }
+    }
+
+    private var providers: some View {
+        HSplitView {
+            List(model.providers.providers) { provider in
+                Button(provider.name) { model.ui.settingsProviderId = provider.id }
+            }
+            .frame(minWidth: 180)
+            if let id = model.ui.settingsProviderId ?? model.providers.selectedProviderId,
+                let provider = model.providers.providers.first(where: { $0.id == id })
+            {
+                ProviderEditor(model: model, provider: provider)
+                    .id(provider.id)
+            }
+        }
+        .toolbar {
+            Button(L10n.string("common.exportJson")) {
+                if let file = try? providersExportFile(model.providers.providers) { model.export(file) }
+            }
+            Button("Import") { model.importProviders() }
+            Button(L10n.string("common.add")) {
+                Task { _ = try? await model.providers.addProvider(createCustomProviderTemplate()) }
+            }
+        }
+    }
+
+    private var environments: some View {
+        VStack(alignment: .leading) {
+            Button(L10n.string("environments.new")) {
+                Task { _ = try? await model.environments.addEnvironment(name: L10n.string("environments.new")) }
+            }
+            List(model.environments.environments) { environment in
+                EnvironmentEditor(model: model, environment: environment)
+            }
+        }
+    }
+
+    private var models: some View {
+        VStack(alignment: .leading) {
+            HStack {
+                TextField(L10n.string("models.search"), text: $model.modelMarketSearch)
+                    .textFieldStyle(.roundedBorder)
+                Toggle(L10n.string("models.addedOnly"), isOn: $model.modelMarketAddedOnly)
+                Button(L10n.string("models.refreshCatalog")) { Task { await model.catalog.load(force: true) } }
+                if model.catalog.status == .loading { ProgressView() }
+            }
+            List {
+                ForEach(marketProviders) { provider in
+                    Section(provider.name) {
+                        ForEach(marketModels(for: provider)) { item in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(item.displayName)
+                                    Text(item.id).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if provider.models.contains(where: { $0.id == item.id }) {
+                                    Button(L10n.string("common.delete")) {
+                                        Task {
+                                            try? await model.providers.removeModel(
+                                                providerId: provider.id, modelId: item.id)
+                                        }
+                                    }
+                                } else {
+                                    Button(L10n.string("providers.addModel")) {
+                                        Task {
+                                            try? await model.providers.addModel(providerId: provider.id, model: item)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var marketProviders: [ProviderConfig] {
+        let builtIn = model.providers.providers.filter(\.isBuiltIn)
+        guard let id = model.ui.settingsModelsProviderId else { return builtIn }
+        return builtIn.filter { $0.id == id }
+    }
+
+    private func marketModels(for provider: ProviderConfig) -> [ProviderModel] {
+        filterModelsBySearch(model.catalog.models(forProvider: provider.name), query: model.modelMarketSearch)
+            .filter { item in
+                !model.modelMarketAddedOnly || provider.models.contains(where: { $0.id == item.id })
+            }
+    }
+
+    private var themeBinding: Binding<ThemePreference> {
+        Binding(get: { model.theme.theme }, set: { model.theme.setTheme($0) })
+    }
+
+    private var languageBinding: Binding<AppLanguage> {
+        Binding(get: { model.language.language }, set: { model.language.setLanguage($0) })
+    }
+
+    private func proxyBinding(_ keyPath: WritableKeyPath<ProxyConfig, String>) -> Binding<String> {
+        Binding(
+            get: { model.proxy.config[keyPath: keyPath] },
+            set: { value in
+                var config = model.proxy.config
+                config[keyPath: keyPath] = value
+                Task { try? await model.proxy.save(config) }
+            })
+    }
+}
+
+struct ProviderEditor: View {
+    @Bindable var model: AppModel
+    var provider: ProviderConfig
+    @State private var apiKey = ""
+    @State private var baseUrl = ""
+    @State private var name = ""
+    @State private var type: ProviderType = .openAICompatible
+    @State private var providerProtocol: ProviderProtocol = .openAICompatibleChat
+    @State private var authType: ProviderAuthType = .bearer
+    @State private var headerName = ""
+    @State private var chatEndpoint = ""
+    @State private var responsesEndpoint = ""
+    @State private var headers: [HeaderEntry] = [HeaderEntry()]
+    @State private var showAdvanced = false
+    @FocusState private var apiKeyFocused: Bool
+
+    var body: some View {
+        Form {
+            TextField(L10n.string("common.name"), text: $name)
+            Picker(L10n.string("providers.type"), selection: $type) {
+                Text(L10n.string("providers.typeOpenaiCompatible")).tag(ProviderType.openAICompatible)
+                Text(L10n.string("providers.typeAnthropic")).tag(ProviderType.anthropic)
+                Text(L10n.string("providers.typeGoogleGemini")).tag(ProviderType.googleGemini)
+            }
+            .onChange(of: type) { _, next in
+                providerProtocol = defaultProtocol(for: next, providerName: name)
+            }
+            TextField(L10n.string("providers.baseUrl"), text: $baseUrl)
+            SecureField(L10n.string("providers.apiKey"), text: $apiKey)
+                .focused($apiKeyFocused)
+            Button(L10n.string("providers.protocol")) { showAdvanced.toggle() }
+            if showAdvanced {
+                if type == .openAICompatible {
+                    Picker(L10n.string("providers.protocol"), selection: $providerProtocol) {
+                        Text(L10n.string("providers.protocolChatCompletions")).tag(
+                            ProviderProtocol.openAICompatibleChat)
+                        Text(L10n.string("providers.protocolChatCompletionsOpenai")).tag(
+                            ProviderProtocol.openAIChatCompletions)
+                        Text(L10n.string("providers.protocolResponsesApi")).tag(ProviderProtocol.openAIResponses)
+                    }
+                }
+                Picker(L10n.string("providers.authType"), selection: $authType) {
+                    Text(L10n.string("providers.authBearerToken")).tag(ProviderAuthType.bearer)
+                    Text(L10n.string("providers.authApiKeyHeader")).tag(ProviderAuthType.apiKeyHeader)
+                    Text(L10n.string("providers.authQueryParameter")).tag(ProviderAuthType.queryParam)
+                    Text(L10n.string("providers.authNone")).tag(ProviderAuthType.none)
+                }
+                if authType == .apiKeyHeader || authType == .queryParam {
+                    TextField(L10n.string("providers.headerName"), text: $headerName)
+                }
+                TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
+                TextField(L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint)
+                Text(L10n.string("providers.customHeaders")).font(.caption)
+                ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
+                    HStack {
+                        TextField(L10n.string("request.customHeaderName"), text: $headers[index].key)
+                        TextField(L10n.string("request.customHeaderValue"), text: $headers[index].value)
+                    }
+                }
+                Button(L10n.string("request.addHeader")) { headers.append(HeaderEntry()) }
+            }
+            Button(L10n.string("common.save")) {
+                Task {
+                    try? await model.providers.updateProvider(provider.id) {
+                        $0.name = name
+                        $0.type = type
+                        $0.protocol = type == .openAICompatible ? providerProtocol : defaultProtocol(for: type)
+                        $0.baseUrl = baseUrl
+                        $0.apiKey = apiKey
+                        $0.auth = ProviderAuth(
+                            type: authType, headerName: headerName.isEmpty ? nil : headerName)
+                        $0.endpoints = ProviderEndpoints(
+                            chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
+                        $0.customHeaders = headersToRecord(headers)
+                    }
+                }
+            }
+            if !provider.isBuiltIn {
+                Button(L10n.string("common.delete"), role: .destructive) {
+                    Task { try? await model.providers.deleteProvider(provider.id) }
+                }
+            } else {
+                Button(L10n.string("settings.resetProvidersOnly")) {
+                    Task { try? await model.providers.resetProvider(provider.id) }
+                }
+            }
+        }
+        .onAppear {
+            name = provider.name
+            baseUrl = provider.baseUrl
+            apiKey = provider.apiKey
+            type = provider.type
+            providerProtocol = resolveProviderProtocol(provider)
+            authType = provider.auth.type
+            headerName = provider.auth.headerName ?? ""
+            chatEndpoint = provider.endpoints.chat
+            responsesEndpoint = provider.endpoints.responses ?? ""
+            headers = recordToHeaders(provider.customHeaders ?? OrderedHeaders())
+            if model.ui.settingsProviderFocusApiKey { apiKeyFocused = true }
+        }
+        .frame(minWidth: 560)
+        .padding()
+    }
+}
+
+struct EnvironmentEditor: View {
+    @Bindable var model: AppModel
+    var environment: RoshiKit.Environment
+    @State private var name = ""
+    @State private var variables: [EnvironmentVariable] = []
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            TextField(L10n.string("common.name"), text: $name)
+            ForEach(Array(variables.enumerated()), id: \.element.id) { index, _ in
+                HStack {
+                    TextField("Key", text: $variables[index].key)
+                    TextField("Value", text: $variables[index].value)
+                }
+            }
+            HStack {
+                Button(L10n.string("common.add")) {
+                    variables.append(EnvironmentVariable(key: "", value: ""))
+                }
+                Button(L10n.string("common.save")) {
+                    Task {
+                        try? await model.environments.updateEnvironment(
+                            environment.id, name: name, variables: variables)
+                    }
+                }
+                Button(L10n.string("common.delete"), role: .destructive) {
+                    Task { try? await model.environments.deleteEnvironment(environment.id) }
+                }
+            }
+        }
+        .onAppear {
+            name = environment.name
+            variables = environment.variables
+        }
+    }
+}

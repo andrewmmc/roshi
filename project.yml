@@ -1,0 +1,69 @@
+name: Roshi
+options:
+  bundleIdPrefix: com.roshi
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+configFiles:
+  Debug: Config/Version.xcconfig
+  Release: Config/Version.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: XKK7J9PRAG
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+packages:
+  RoshiKit:
+    path: RoshiKit
+
+targets:
+  Roshi:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Roshi
+    dependencies:
+      - package: RoshiKit
+    info:
+      path: App/Roshi/Info.plist
+      properties:
+        CFBundleDisplayName: Roshi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: © 2026 Andrew Mok
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleLocalizations: [en, zh-Hant]
+    entitlements:
+      path: App/Roshi/Roshi.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-write: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.roshi.desktop
+        PRODUCT_NAME: Roshi
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+
+schemes:
+  Roshi:
+    build:
+      targets:
+        Roshi: all
+    run:
+      config: Debug
+    archive:
+      config: Release

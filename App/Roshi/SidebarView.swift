@@ -1,0 +1,350 @@
+import RoshiKit
+import SwiftUI
+
+struct SidebarView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $model.ui.sidebarSection) {
+                Text(L10n.string("navigation.history")).tag(SidebarSection.history)
+                Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
+                Text(L10n.string("navigation.eval")).tag(SidebarSection.evals)
+            }
+            .pickerStyle(.segmented)
+            .padding(8)
+
+            switch model.ui.sidebarSection {
+            case .history: history
+            case .collections: collections
+            case .evals: evals
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+    }
+
+    private var history: some View {
+        VStack {
+            HistorySearchField(model: model)
+            HStack {
+                Picker(L10n.string("history.filter"), selection: $model.historyFilters.status) {
+                    Text(L10n.string("history.filter")).tag(HistoryStatusFilter.all)
+                    Text(L10n.string("response.complete")).tag(HistoryStatusFilter.success)
+                    Text(L10n.string("response.error")).tag(HistoryStatusFilter.error)
+                }
+                Button(L10n.string("history.filtersTitle")) { model.historyFiltersOpen = true }
+            }
+            .padding(.horizontal, 8)
+            List(filterHistoryEntries(model.history.entries, filters: model.historyFilters)) { entry in
+                HStack(alignment: .top) {
+                    if model.historyCompareMode {
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { model.historyCompareIds.contains(entry.id) },
+                                set: { _ in model.toggleHistoryCompare(entry.id) })
+                        )
+                        .labelsHidden()
+                    }
+                    Button {
+                        model.restoreHistory(entry)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(entry.modelId).font(.headline)
+                            Text(historyPrompt(entry)).lineLimit(2).foregroundStyle(.secondary)
+                            Text(entry.createdAt, style: .relative).font(.caption2)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .contextMenu {
+                    Button(L10n.string("history.exportAsJson")) {
+                        if let file = try? historyEntryExportFile(entry, providers: model.providers.providers) {
+                            model.export(file)
+                        }
+                    }
+                    Button(L10n.string("common.delete"), role: .destructive) {
+                        Task { try? await model.history.deleteEntry(entry.id) }
+                    }
+                }
+            }
+            if model.historyCompareMode, model.historyCompareIds.count == 2,
+                let first = model.history.entries.first(where: { $0.id == model.historyCompareIds[0] }),
+                let second = model.history.entries.first(where: { $0.id == model.historyCompareIds[1] })
+            {
+                historyCompare(first, second)
+            }
+            HStack {
+                Button(
+                    model.historyCompareMode
+                        ? L10n.string("history.exitPromptCompare") : L10n.string("history.comparePromptDiffs")
+                ) {
+                    model.historyCompareMode.toggle()
+                    if !model.historyCompareMode { model.historyCompareIds = [] }
+                }
+                Button(L10n.string("history.export")) {
+                    if let file = try? historyExportFile(model.history.entries, providers: model.providers.providers) {
+                        model.export(file)
+                    }
+                }
+                Button(L10n.string("history.clear")) {
+                    Task { try? await model.history.clearAll() }
+                }
+            }
+            .padding(8)
+        }
+    }
+
+    private func historyCompare(_ first: HistoryEntry, _ second: HistoryEntry) -> some View {
+        let promptA = formatHistoryPrompt(first)
+        let promptB = formatHistoryPrompt(second)
+        let similarity = jaccardSimilarity(promptA, promptB)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(
+                    "\(first.providerName) / \(first.modelId) \(L10n.string("history.vs")) \(second.providerName) / \(second.modelId)"
+                )
+                .font(.caption)
+                .lineLimit(1)
+                Spacer()
+                Text(L10n.string("history.similarity", ["percent": String(format: "%.1f", similarity * 100)]))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text(L10n.string("history.promptDiff")).font(.caption2).foregroundStyle(.secondary)
+            ScrollView {
+                DiffTextView(segments: diffWords(promptA, promptB))
+            }
+            .frame(maxHeight: 100)
+            Text(L10n.string("response.response")).font(.caption2).foregroundStyle(.secondary)
+            ScrollView {
+                DiffTextView(
+                    segments: diffWords(first.response?.content ?? "", second.response?.content ?? ""))
+            }
+            .frame(maxHeight: 100)
+        }
+        .padding(8)
+    }
+
+    private var collections: some View {
+        VStack {
+            TextField(L10n.string("collections.search"), text: $model.collectionSearch)
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 8)
+            List {
+                Button(L10n.string("collections.newFolder")) {
+                    model.nameDraft = ""
+                    model.namePrompt = .newFolder
+                }
+                ForEach(model.collections.collections) { collection in
+                    Section(collection.name) {
+                        ForEach(filteredSavedRequests(in: collection.id)) { saved in
+                            savedRequestRow(saved)
+                        }
+                    }
+                    .contextMenu {
+                        Button(L10n.string("collections.renameFolder")) {
+                            model.nameDraft = collection.name
+                            model.namePrompt = .renameFolder(collection.id)
+                        }
+                        Button(L10n.string("common.delete"), role: .destructive) {
+                            Task { _ = try? await model.collections.deleteCollection(collection.id) }
+                        }
+                    }
+                }
+                Section(L10n.string("collections.ungrouped")) {
+                    ForEach(filteredSavedRequests(in: nil)) { saved in
+                        savedRequestRow(saved)
+                    }
+                }
+            }
+        }
+    }
+
+    private var evals: some View {
+        VStack {
+            HStack {
+                TextField(L10n.string("eval.searchCollectionsAria"), text: $model.evalSearch)
+                    .textFieldStyle(.roundedBorder)
+                Button(L10n.string("collections.newFolder")) {
+                    model.nameDraft = ""
+                    model.namePrompt = .newEvalFolder
+                }
+            }
+            .padding(.horizontal, 8)
+            List {
+                ForEach(model.evalRuns.collections) { collection in
+                    Section(collection.name) {
+                        ForEach(filteredEvalRuns(in: collection.id)) { record in
+                            evalRunRow(record)
+                        }
+                    }
+                    .contextMenu {
+                        Button(L10n.string("eval.renameFolderTitle")) {
+                            model.nameDraft = collection.name
+                            model.namePrompt = .renameEvalFolder(collection.id)
+                        }
+                        Button(L10n.string("common.delete"), role: .destructive) {
+                            Task { try? await model.evalRuns.deleteCollection(collection.id) }
+                        }
+                    }
+                }
+                Section(L10n.string("collections.ungrouped")) {
+                    ForEach(filteredEvalRuns(in: nil)) { record in
+                        evalRunRow(record)
+                    }
+                }
+            }
+        }
+    }
+
+    private func filteredSavedRequests(in collectionId: String?) -> [SavedRequest] {
+        let query = model.collectionSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return model.collections.savedRequests(in: collectionId).filter {
+            query.isEmpty || $0.name.lowercased().contains(query)
+        }
+    }
+
+    private func savedRequestRow(_ saved: SavedRequest) -> some View {
+        Button(saved.name) { model.loadSavedRequest(saved) }
+            .contextMenu {
+                Button(L10n.string("collections.renameRequest")) {
+                    model.nameDraft = saved.name
+                    model.namePrompt = .renameRequest(saved.id)
+                }
+                Menu(L10n.string("collections.folder")) {
+                    Button(L10n.string("collections.ungrouped")) {
+                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
+                    }
+                    ForEach(model.collections.collections) { collection in
+                        Button(collection.name) {
+                            Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
+                        }
+                    }
+                }
+                Button(L10n.string("common.delete"), role: .destructive) {
+                    Task { try? await model.collections.deleteSavedRequest(saved.id) }
+                }
+            }
+    }
+
+    private func filteredEvalRuns(in collectionId: String?) -> [EvalRunRecord] {
+        let query = model.evalSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return model.evalRuns.records.filter { record in
+            record.collectionId == collectionId
+                && (query.isEmpty || (record.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query))
+        }
+    }
+
+    private func evalRunRow(_ record: EvalRunRecord) -> some View {
+        Button {
+            model.loadEvalRun(record)
+        } label: {
+            VStack(alignment: .leading) {
+                Text(record.name ?? L10n.string("eval.untitledRun"))
+                Text(record.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L10n.string("eval.rename")) {
+                model.nameDraft = record.name ?? ""
+                model.namePrompt = .renameEvalRun(record.id)
+            }
+            Menu(L10n.string("collections.folder")) {
+                Button(L10n.string("collections.ungrouped")) {
+                    Task { try? await model.evalRuns.moveRun(record.id, to: nil) }
+                }
+                ForEach(model.evalRuns.collections) { collection in
+                    Button(collection.name) {
+                        Task { try? await model.evalRuns.moveRun(record.id, to: collection.id) }
+                    }
+                }
+            }
+            Button(L10n.string("eval.exportRunJson")) {
+                if let file = try? evalRunJSONExportFile(record, providers: model.providers.providers) {
+                    model.export(file)
+                }
+            }
+            Button(L10n.string("eval.exportMetricsCsv")) {
+                if let file = try? evalRunCSVExportFile(record, providers: model.providers.providers) {
+                    model.export(file)
+                }
+            }
+            Button(L10n.string("common.delete"), role: .destructive) {
+                Task { try? await model.evalRuns.remove(record.id) }
+            }
+        }
+    }
+}
+
+func historyPrompt(_ entry: HistoryEntry) -> String {
+    entry.request.messages.first { $0.role == .user }?.content ?? entry.modelId
+}
+
+struct HistorySearchField: View {
+    @Bindable var model: AppModel
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(L10n.string("history.search"), text: $model.historyFilters.searchQuery)
+            .textFieldStyle(.roundedBorder)
+            .padding(.horizontal, 8)
+            .focused($focused)
+            .onChange(of: model.ui.historySearchFocusGen) { _, _ in focused = true }
+    }
+}
+
+struct HistoryFiltersSheet: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.string("history.filtersTitle")).font(.title2)
+            Text(L10n.string("history.filtersDescription")).foregroundStyle(.secondary)
+            Picker(L10n.string("history.filterByProvider"), selection: $model.historyFilters.providerId) {
+                Text(L10n.string("history.allProviders")).tag("all")
+                ForEach(buildHistoryProviderOptions(model.history.entries)) { option in
+                    Text(option.name).tag(option.id)
+                }
+            }
+            Picker(L10n.string("history.filterByModel"), selection: $model.historyFilters.modelId) {
+                Text(L10n.string("history.allModels")).tag("all")
+                ForEach(buildHistoryModelOptions(model.history.entries), id: \.self) { modelId in
+                    Text(modelId).tag(modelId)
+                }
+            }
+            Picker(L10n.string("history.filterByStatusCode"), selection: $model.historyFilters.statusCodeClass) {
+                ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
+                    Text(value == .all ? L10n.string("history.filter") : value.rawValue).tag(value)
+                }
+            }
+            Picker(L10n.string("history.dateRange"), selection: $model.historyFilters.dateRange) {
+                Text(L10n.string("history.dateAnyTime")).tag(HistoryDateRangeFilter.all)
+                Text(L10n.string("history.dateToday")).tag(HistoryDateRangeFilter.today)
+                Text(L10n.string("history.dateLast7Days")).tag(HistoryDateRangeFilter.last7Days)
+                Text(L10n.string("history.dateLast30Days")).tag(HistoryDateRangeFilter.last30Days)
+            }
+            Picker(L10n.string("history.filterByFolder"), selection: $model.historyFilters.collectionId) {
+                Text(L10n.string("history.allFolders")).tag("all")
+                ForEach(model.collections.collections) { collection in
+                    Text(collection.name).tag(collection.id)
+                }
+            }
+            Picker(L10n.string("history.filterBySavedRequest"), selection: $model.historyFilters.savedRequestId) {
+                Text(L10n.string("history.allRequests")).tag("all")
+                ForEach(model.collections.savedRequests) { saved in
+                    Text(saved.name).tag(saved.id)
+                }
+            }
+            HStack {
+                Button(L10n.string("history.clearAllFilters")) { model.historyFilters = .default }
+                Spacer()
+                Button(L10n.string("common.close")) { model.historyFiltersOpen = false }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
