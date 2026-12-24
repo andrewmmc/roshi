@@ -207,6 +207,7 @@ struct AboutDialog: View {
             Text(L10n.string("about.title")).font(.title2)
             Text(L10n.string("about.tagline")).foregroundStyle(.secondary)
             Text(versionLine).font(.caption).foregroundStyle(.secondary)
+            Text("© 2026 Andrew Mok").font(.caption).foregroundStyle(.secondary)
             Link(L10n.string("about.website"), destination: URL(string: "https://roshi.mmc.dev")!)
             Link(L10n.string("about.privacyPolicy"), destination: URL(string: "https://roshi.mmc.dev/privacy")!)
             Button(L10n.string("about.gettingStarted")) {
@@ -225,6 +226,6 @@ struct AboutDialog: View {
 
     private var versionLine: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        return version.isEmpty ? L10n.string("about.appName") : "\(L10n.string("about.appName")) \(version)"
+        return version.isEmpty ? L10n.string("about.appName") : "\(L10n.string("about.appName")) v\(version)"
     }
 }

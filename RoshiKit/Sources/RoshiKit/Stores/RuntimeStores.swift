@@ -398,6 +398,16 @@ public final class TabStore {
         loaded = true
     }
 
+    /// Keeps the composer usable when the saved tab session cannot be read.
+    public func seedBlankIfEmpty(selection: RequestSelection) {
+        guard tabs.isEmpty else { return }
+        let tab = RequestTab(
+            label: L10n.string("navigation.newTab"), composer: .initial(), selection: selection, response: .empty)
+        tabs = [tab]
+        activeTabId = tab.id
+        loaded = true
+    }
+
     public var activeTab: RequestTab? { tabs.first { $0.id == activeTabId } }
 
     @discardableResult

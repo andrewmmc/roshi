@@ -77,11 +77,6 @@ struct ContentView: View {
         }
         .onExitCommand { model.cancelActiveWork() }
         .id(model.language.language)
-        .overlay {
-            if let error = model.loadError {
-                ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
-            }
-        }
         .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
         .task { claimCloseTabShortcut() }
         .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }

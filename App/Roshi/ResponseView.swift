@@ -457,7 +457,7 @@ struct ResponseView: View {
             HStack {
                 Picker("", selection: $model.codeLanguage) {
                     Text("Python").tag(CodeLanguage.python)
-                    Text("Node").tag(CodeLanguage.node)
+                    Text("Node.js").tag(CodeLanguage.node)
                     Text("cURL").tag(CodeLanguage.curl)
                 }
                 .pickerStyle(.segmented)
