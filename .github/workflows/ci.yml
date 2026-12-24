@@ -33,6 +33,7 @@ jobs:
       - name: Build app
         run: |
           set -o pipefail
+          mkdir -p build
           xcodebuild -project Roshi.xcodeproj -scheme Roshi -configuration Release \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO build | tee build/xcodebuild.log | grep -E '(warning|error):|BUILD' || true
