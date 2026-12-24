@@ -55,10 +55,10 @@ Use Roshi with OpenAI, Anthropic, Google Gemini, OpenRouter, or any OpenAI-compa
 
 ## Screenshots
 
-These are current views from the shipping app.
+These views are from the native macOS app.
 
 <p align="center">
-  <img src="./assets/screenshot-1.png" alt="Roshi composer showing a multi-turn OpenAI request and its raw JSON response" width="92%" />
+  <img src="./assets/screenshot-1.png" alt="Roshi native composer with history, parameters, and the response pane" width="92%" />
 </p>
 <p align="center">
   <strong>Compose, send, and inspect in one workspace</strong><br />
@@ -75,37 +75,37 @@ These are current views from the shipping app.
       </p>
     </td>
     <td width="50%" valign="top">
-      <img src="./assets/screenshot-3.png" alt="Roshi provider editor showing API key, base URL, protocol, authentication, and custom headers" />
+      <img src="./assets/screenshot-3.png" alt="Roshi provider editor showing protocol, authentication, endpoints, and custom headers" />
       <p>
         <strong>Configure compatible endpoints</strong><br />
-        Control the base URL, protocol, authentication, custom headers, and model list. Credentials are stored locally.
+        Control the base URL, protocol, authentication, custom headers, and model list. Credentials stay in the Keychain.
       </p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="./assets/screenshot-4.png" alt="Roshi Eval results comparing OpenAI, Anthropic, and Google Gemini outputs and metrics" />
+      <img src="./assets/screenshot-4.png" alt="Roshi Eval workspace with runner controls, judge toggle, and comparison pane" />
       <p>
         <strong>Run one prompt across several models</strong><br />
-        Compare output, latency, time to first token, throughput, token counts, estimated cost, ratings, and judge scores.
+        Add runners, compare latency, time to first token, throughput, token counts, estimated cost, ratings, and judge scores.
       </p>
     </td>
     <td width="50%" valign="top">
-      <img src="./assets/screenshot-5.png" alt="Roshi Eval comparison showing a word-level diff and metrics for two model responses" />
+      <img src="./assets/screenshot-5.png" alt="Roshi command palette listing send, tab, search, and theme commands" />
       <p>
-        <strong>Inspect differences, not just answers</strong><br />
-        Select two results for a word-level diff and a direct comparison of performance and usage metrics.
+        <strong>Run commands from the keyboard</strong><br />
+        Open the command palette to send, manage tabs, search history, or toggle the theme.
       </p>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="./assets/screenshot-6.png" alt="Roshi LLM-as-judge settings with a selected judge model, custom rubric, and scored Eval results" width="92%" />
+  <img src="./assets/screenshot-6.png" alt="Roshi history filters for provider, model, status code, date, folder, and saved request" width="92%" />
 </p>
 <p align="center">
-  <strong>Apply your own evaluation rubric</strong><br />
-  Choose a separate judge model to score candidates for qualities such as helpfulness, accuracy, and clarity, and select a winner.
+  <strong>Find a previous request</strong><br />
+  Filter history by provider, model, status, date, folder, or saved request, then restore or compare it.
 </p>
 
 ## Install

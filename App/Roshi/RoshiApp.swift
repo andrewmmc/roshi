@@ -56,7 +56,7 @@ struct RoshiApp: App {
 
         Settings {
             SettingsView(model: model)
-                .frame(width: 860, height: 640)
+                .frame(minWidth: 980, idealWidth: 1040, minHeight: 680, idealHeight: 720)
         }
     }
 

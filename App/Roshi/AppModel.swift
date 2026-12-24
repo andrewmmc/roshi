@@ -242,6 +242,7 @@ final class AppModel {
             customHeaders: request.customHeaders)
         evalRunners = record.runners
         evalResults = Dictionary(uniqueKeysWithValues: record.results.map { ($0.runnerId, $0) })
+        lastSavedEvalId = record.id
         judgeConfig = record.judgeConfig
         judgeResult = record.judgeResult
         evalCompareIds = []
@@ -472,6 +473,17 @@ final class AppModel {
         } catch {
             toasts.show(error.localizedDescription)
         }
+    }
+
+    func updateEvalResult(_ runnerId: String, _ update: (inout EvalRunResult) -> Void) {
+        guard var result = evalResults[runnerId] else { return }
+        update(&result)
+        evalResults[runnerId] = result
+        guard let id = lastSavedEvalId, var record = evalRuns.records.first(where: { $0.id == id }),
+            let index = record.results.firstIndex(where: { $0.runnerId == runnerId })
+        else { return }
+        record.results[index] = result
+        Task { try? await evalRuns.save(record) }
     }
 
     func addEvalRunner() {

@@ -151,6 +151,8 @@ public final class ResponseStore {
     public var errorDetail: String?
     public var durationMs: Int?
     public var statusCode: Int?
+    public var ttftMs: Int?
+    public var requestStartedAt: Date?
     public var sentRequest: NormalizedRequest?
     public var compatibilityWarnings: [String] = []
 
@@ -170,6 +172,8 @@ public final class ResponseStore {
         errorDetail = nil
         durationMs = nil
         statusCode = nil
+        ttftMs = nil
+        requestStartedAt = nil
         sentRequest = nil
         compatibilityWarnings = []
     }
@@ -185,9 +189,13 @@ public final class ResponseStore {
         sentRequest = request
         compatibilityWarnings = warnings
         isLoading = true
+        requestStartedAt = Date()
     }
 
     public func appendStream(_ content: String) {
+        if ttftMs == nil, !content.isEmpty, let requestStartedAt {
+            ttftMs = Int(Date().timeIntervalSince(requestStartedAt) * 1000)
+        }
         isStreaming = true
         streamingContent += content
     }

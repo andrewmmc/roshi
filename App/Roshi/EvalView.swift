@@ -70,13 +70,19 @@ struct EvalView: View {
             HStack {
                 ForEach(1...5, id: \.self) { rating in
                     Button("\(rating)") {
-                        guard var next = model.evalResults[runner.id] else { return }
-                        next.rating = rating
-                        model.evalResults[runner.id] = next
+                        model.updateEvalResult(runner.id) { $0.rating = rating }
                     }
                     .buttonStyle(.bordered)
                     .tint(result?.rating == rating ? .accentColor : .secondary)
                 }
+                Button(L10n.string("eval.thumbsUp")) {
+                    model.updateEvalResult(runner.id) { $0.thumbs = $0.thumbs == .up ? nil : .up }
+                }
+                .tint(result?.thumbs == .up ? .accentColor : .secondary)
+                Button(L10n.string("eval.thumbsDown")) {
+                    model.updateEvalResult(runner.id) { $0.thumbs = $0.thumbs == .down ? nil : .down }
+                }
+                .tint(result?.thumbs == .down ? .accentColor : .secondary)
                 Toggle(
                     L10n.string("eval.compare"),
                     isOn: Binding(
@@ -89,11 +95,22 @@ struct EvalView: View {
                 Text(
                     [
                         metrics.durationMs.map { "\(Int($0)) ms" },
-                        metrics.totalTokens.map { "\($0) tok" },
+                        metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(Int($0)) ms" },
+                        metrics.tokensPerSec.map { String(format: "%.1f tok/s", $0) },
+                        metrics.promptTokens.map { "\($0) in" },
+                        metrics.completionTokens.map { "\($0) out" },
                         formatCostUsd(metrics.costUsd),
+                        metrics.finishReason,
                     ].compactMap { $0 }.joined(separator: " · ")
                 )
                 .font(.caption2)
+            }
+            if let score = model.judgeResult?.scores[runner.id] {
+                Text(
+                    "\(L10n.string("eval.judge")) \(String(format: "%.1f", score.overall)) · \(score.rationale)"
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
         }
         .padding(8)

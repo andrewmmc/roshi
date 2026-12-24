@@ -34,15 +34,35 @@ struct ResponseView: View {
             case .code: code
             }
 
-            if let usage = model.response.response?.usage {
-                Text(
-                    "\(usage.promptTokens) + \(usage.completionTokens) = \(usage.totalTokens)  \(model.response.durationMs.map { "\($0) ms" } ?? "")"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if model.response.statusCode != nil || model.response.durationMs != nil
+                || model.response.response?.usage != nil
+            {
+                Text(responseMetrics)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(12)
+    }
+
+    private var responseMetrics: String {
+        let usage = model.response.response?.usage
+        let duration = model.response.durationMs.map(Double.init)
+        let throughput = tokensPerSecond(
+            completionTokens: usage?.completionTokens, durationMs: duration,
+            ttftMs: model.response.ttftMs.map(Double.init))
+        let pricing = model.providers.selectedProvider?.models.first { $0.id == model.providers.selectedModelId }?
+            .pricing
+        return [
+            model.response.statusCode.map { "HTTP \($0)" },
+            duration.map { L10n.string("response.latencyValue", ["duration": String(Int($0))]) },
+            model.response.ttftMs.map { "\(L10n.string("eval.metricTtft")) \($0) ms" },
+            throughput.map { String(format: "%.1f tok/s", $0) },
+            usage.map { "\($0.promptTokens) + \($0.completionTokens) = \($0.totalTokens)" },
+            estimateCostUsd(
+                pricing: pricing, promptTokens: usage?.promptTokens, completionTokens: usage?.completionTokens
+            ).map { formatCostUsd($0) },
+        ].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var chat: some View {

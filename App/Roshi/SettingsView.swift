@@ -252,6 +252,7 @@ struct ProviderEditor: View {
             headers = recordToHeaders(provider.customHeaders ?? OrderedHeaders())
             if model.ui.settingsProviderFocusApiKey { apiKeyFocused = true }
         }
+        .frame(minWidth: 560)
         .padding()
     }
 }

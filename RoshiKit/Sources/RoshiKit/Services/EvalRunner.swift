@@ -26,7 +26,7 @@ public let defaultJudgeRubric = """
     }
     """
 
-func tokensPerSecond(completionTokens: Int?, durationMs: Double?, ttftMs: Double?) -> Double? {
+public func tokensPerSecond(completionTokens: Int?, durationMs: Double?, ttftMs: Double?) -> Double? {
     guard let completionTokens, completionTokens > 0, let durationMs, durationMs > 0 else { return nil }
     let generationMs: Double
     if let ttftMs, ttftMs > 0, ttftMs < durationMs {

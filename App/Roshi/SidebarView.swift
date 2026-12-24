@@ -115,7 +115,13 @@ struct SidebarView: View {
             ScrollView {
                 DiffTextView(segments: diffWords(promptA, promptB))
             }
-            .frame(maxHeight: 160)
+            .frame(maxHeight: 100)
+            Text(L10n.string("response.response")).font(.caption2).foregroundStyle(.secondary)
+            ScrollView {
+                DiffTextView(
+                    segments: diffWords(first.response?.content ?? "", second.response?.content ?? ""))
+            }
+            .frame(maxHeight: 100)
         }
         .padding(8)
     }

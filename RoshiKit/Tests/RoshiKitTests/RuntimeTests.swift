@@ -4,6 +4,19 @@ import Testing
 @testable import RoshiKit
 
 @Suite struct RuntimeLogicTests {
+    @Test @MainActor func streamRecordsTimeToFirstToken() {
+        let store = ResponseStore()
+        store.startRequest(
+            NormalizedRequest(messages: [NormalizedMessage(role: .user, content: "hi")], model: "gpt", stream: true))
+        store.appendStream("")
+        #expect(store.ttftMs == nil)
+        store.appendStream("hello")
+        #expect(store.ttftMs != nil)
+        let first = store.ttftMs
+        store.appendStream(" world")
+        #expect(store.ttftMs == first)
+    }
+
     @Test func composerRequestOmitsDisabledParams() {
         let snapshot = ComposerSnapshot.initial()
         let request = buildNormalizedRequestFromComposer(snapshot.requestFields, modelId: "gpt-4o")
