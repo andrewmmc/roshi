@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Non-streaming requests and the wait for streaming response headers use the same 120-second wall-clock timeout as the web app
 - Provider save requires a base URL, an eval with no prompt reports the missing prompt before an unresolved variable, and eval result cards show a dash for metrics that were not measured
 - Compare prompt across models keeps judge scores from an unsaved run, streamed text stays in order, and a finished reply shows nested lists and images that share a line with other text
+- Copying a generated snippet confirms the copy, and each response header copies its name or its displayed value
 - Provider import reports an unreadable file or the custom-provider limit instead of a success message
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
