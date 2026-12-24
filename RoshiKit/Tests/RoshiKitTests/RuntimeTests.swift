@@ -387,4 +387,49 @@ import Testing
         #expect(redacted.request.customHeaders.first?.value == "REDACTED")
         #expect(redacted.results.first?.content.contains("sk-eval-secret") == false)
     }
+
+    @Test func evalTTFTRoundsToWholeMilliseconds() {
+        #expect(roundedEvalTTFT(0.1504) == 150)
+        #expect(roundedEvalTTFT(0.1506) == 151)
+        #expect(roundedEvalTTFT(-0.2) == 0)
+    }
+
+    @Test func evalCSVWritesWholeNumbersWithoutTrailingZeros() throws {
+        let record = EvalRunRecord(
+            request: EvalSharedRequest(
+                messages: [NormalizedMessage(role: .user, content: "Hi")], systemPrompt: "", temperature: 1,
+                maxTokens: 16, topP: 1, topK: 0, frequencyPenalty: 0, presencePenalty: 0, paramEnabled: nil,
+                stream: false, customHeaders: []),
+            runners: [
+                EvalRunner(id: "r", providerId: "p", providerName: "OpenAI", modelId: "gpt", label: "OpenAI / gpt")
+            ],
+            results: [
+                EvalRunResult(
+                    runnerId: "r", status: .success, content: "Hello",
+                    metrics: EvalMetrics(
+                        durationMs: 1500, ttftMs: 120, tokensPerSec: 12.345, promptTokens: 4, completionTokens: 8,
+                        totalTokens: 12, costUsd: 0.001234, responseChars: 5, statusCode: 200))
+            ],
+            judgeConfig: JudgeConfig(enabled: true, runner: nil, rubric: ""),
+            judgeResult: JudgeResult(
+                scores: [
+                    "r": JudgeCriterionScore(helpfulness: 4, accuracy: 5, clarity: 3, overall: 4, rationale: "ok")
+                ], winnerRunnerId: "r", rawContent: "", error: nil))
+        let csv = try buildEvalRunCsv(record, providers: [])
+        let row = csv.split(separator: "\n").dropFirst().first.map(String.init) ?? ""
+        #expect(row.contains(",1500,120,12.35,"))
+        #expect(!row.contains("1500.0"))
+        #expect(!row.contains("120.0"))
+        #expect(row.contains(",4,5,3,4,true,"))
+        #expect(!row.contains("4.0"))
+    }
+
+    @Test @MainActor func catalogKeepsLoadedModelsWhenTheSessionIsReplaced() {
+        let store = ModelCatalogStore(api: ModelsAPI())
+        let model = ProviderModel(id: "gpt", name: "gpt", displayName: "GPT")
+        store.adopt(
+            models: ["OpenAI": [model]], status: .ready, error: nil, lastLoadedAt: Date(timeIntervalSince1970: 0))
+        #expect(store.status == .ready)
+        #expect(store.models(forProvider: "OpenAI").map(\.id) == ["gpt"])
+    }
 }
