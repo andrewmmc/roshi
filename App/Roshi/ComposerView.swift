@@ -39,7 +39,7 @@ struct ComposerView: View {
                         composer.addAlternatingMessage()
                     }
                     parameters
-                    compatibilitySummary
+                    if !evalMode { compatibilitySummary }
                     headers
                 }
                 .disabled(composerLocked)
@@ -48,10 +48,10 @@ struct ComposerView: View {
 
             HStack {
                 Toggle(L10n.string("request.stream"), isOn: $composer.snapshot.stream)
-                    .disabled(composerLocked || model.providers.selectedCapabilities?.streaming == false)
+                    .disabled(composerLocked || (!evalMode && model.providers.selectedCapabilities?.streaming == false))
                     .help(
-                        model.providers.selectedCapabilities?.streaming == false
-                            ? L10n.string("request.streamUnsupported") : "")
+                        !evalMode && model.providers.selectedCapabilities?.streaming == false
+                            ? L10n.string("request.streamUnsupported") : L10n.string("request.paramInfoStream"))
                 Text(
                     L10n.string(
                         "request.tokenEstimate",
@@ -118,7 +118,9 @@ struct ComposerView: View {
                 Picker("", selection: roleBinding(index)) {
                     Text(L10n.string("request.user")).tag(MessageRole.user)
                     Text(L10n.string("request.assistant")).tag(MessageRole.assistant)
-                    Text(L10n.string("request.system")).tag(MessageRole.system)
+                    if message.role == .system {
+                        Text(L10n.string("request.system")).tag(MessageRole.system)
+                    }
                 }
                 .frame(width: 140)
                 .disabled(composerLocked)
@@ -243,13 +245,17 @@ struct ComposerView: View {
         urlValue = ""
     }
 
+    private var evalMode: Bool {
+        model.ui.mainView == .eval && composer === model.evalComposer
+    }
+
     private var parameters: some View {
-        let capabilities = model.providers.selectedCapabilities
+        let capabilities = evalMode ? nil : model.providers.selectedCapabilities
         return VStack(alignment: .leading, spacing: 6) {
             if showsParam(capabilities?.params.temperature, capabilities: capabilities) {
                 paramRow(
                     "request.temperature", enabled: .temperature, value: $composer.snapshot.temperature,
-                    support: capabilities?.params.temperature)
+                    support: capabilities?.params.temperature, info: "request.paramInfoTemperature")
                 if paramEditable(capabilities?.params.temperature) {
                     HStack {
                         ForEach(temperaturePresets, id: \.value) { preset in
@@ -272,6 +278,7 @@ struct ComposerView: View {
                 TextField("", value: $composer.snapshot.maxTokens, format: .number)
                     .frame(width: 80)
                     .disabled(!maxTokensEditable || !composer.snapshot.paramEnabled.maxTokens)
+                    .help(L10n.string("request.paramInfoMaxTokens"))
                 if let output = capabilities?.tokenLimits?.output {
                     Text(L10n.string("request.modelLimit", ["count": String(output)]))
                         .font(.caption)
@@ -286,7 +293,7 @@ struct ComposerView: View {
             if showsParam(capabilities?.params.topP, capabilities: capabilities) {
                 paramRow(
                     "request.topP", enabled: .topP, value: $composer.snapshot.topP,
-                    support: capabilities?.params.topP)
+                    support: capabilities?.params.topP, info: "request.paramInfoTopP")
             }
             if showsParam(capabilities?.params.topK, capabilities: capabilities) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -295,12 +302,13 @@ struct ComposerView: View {
                             .disabled(!paramEditable(capabilities?.params.topK))
                         TextField("", value: $composer.snapshot.topK, format: .number)
                             .frame(width: 80)
+                            .help(L10n.string("request.paramInfoTopK"))
                             .disabled(
                                 !composer.snapshot.paramEnabled.topK
                                     || !paramEditable(capabilities?.params.topK))
                     }
                     if !paramEditable(capabilities?.params.topK) {
-                        Text(paramDisabledReason(resolvedSupport(capabilities?.params.topK)))
+                        Text(disabledReason(capabilities?.params.topK))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -309,25 +317,34 @@ struct ComposerView: View {
             if showsParam(capabilities?.params.frequencyPenalty, capabilities: capabilities) {
                 paramRow(
                     "request.frequencyPenalty", enabled: .frequencyPenalty,
-                    value: $composer.snapshot.frequencyPenalty, support: capabilities?.params.frequencyPenalty)
+                    value: $composer.snapshot.frequencyPenalty, support: capabilities?.params.frequencyPenalty,
+                    info: "request.paramInfoFrequencyPenalty")
             }
             if showsParam(capabilities?.params.presencePenalty, capabilities: capabilities) {
                 paramRow(
                     "request.presencePenalty", enabled: .presencePenalty,
-                    value: $composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty)
+                    value: $composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty,
+                    info: "request.paramInfoPresencePenalty")
             }
-            thinkingControls(capabilities: capabilities)
-            if let effort = capabilities?.params.effort {
+            if !evalMode {
+                thinkingControls(capabilities: capabilities)
+            }
+            if !evalMode, let effort = capabilities?.params.effort {
                 levelPicker(
                     effort.wireName.hasSuffix("thinkingLevel") ? "request.thinkingLevel" : "request.effort",
-                    selection: $composer.snapshot.effort, support: effort)
+                    selection: $composer.snapshot.effort, support: effort,
+                    info: effort.wireName.hasSuffix("thinkingLevel")
+                        ? "request.paramInfoThinkingLevel" : "request.paramInfoEffort")
             }
-            if let reasoning = capabilities?.params.reasoningMode {
+            if !evalMode, let reasoning = capabilities?.params.reasoningMode {
                 levelPicker(
-                    "request.reasoningMode", selection: $composer.snapshot.reasoningMode, support: reasoning)
+                    "request.reasoningMode", selection: $composer.snapshot.reasoningMode, support: reasoning,
+                    info: "request.paramInfoReasoningMode")
             }
-            if let verbosity = capabilities?.params.verbosity {
-                levelPicker("request.verbosity", selection: $composer.snapshot.verbosity, support: verbosity)
+            if !evalMode, let verbosity = capabilities?.params.verbosity {
+                levelPicker(
+                    "request.verbosity", selection: $composer.snapshot.verbosity, support: verbosity,
+                    info: "request.paramInfoVerbosity")
             }
             if let quirks = capabilities?.quirks, !quirks.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -377,8 +394,10 @@ struct ComposerView: View {
 
     private var headers: some View {
         VStack(alignment: .leading) {
-            Text(L10n.string("request.headers")).font(.caption).foregroundStyle(.secondary)
-            if !providerHeaders.isEmpty {
+            Text(L10n.string(evalMode ? "eval.customHeadersLabel" : "request.headers"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !evalMode, !providerHeaders.isEmpty {
                 Text(L10n.string("request.fromProvider")).font(.caption2).foregroundStyle(.secondary)
                 ForEach(providerHeaders, id: \.key) { header in
                     HStack {
@@ -404,13 +423,15 @@ struct ComposerView: View {
                     } label: {
                         Image(systemName: "trash")
                     }
+                    .disabled(composerLocked || composer.snapshot.customHeaders.count <= 1)
                     .help(L10n.string("request.removeHeader"))
                     .accessibilityLabel(L10n.string("request.removeHeader"))
                 }
             }
-            Button(L10n.string("request.addHeader")) {
+            Button(L10n.string(evalMode ? "eval.addHeader" : "request.addHeader")) {
                 composer.snapshot.customHeaders.append(HeaderEntry())
             }
+            .disabled(composerLocked)
         }
     }
 
@@ -436,20 +457,21 @@ struct ComposerView: View {
     }
 
     private func paramRow(
-        _ key: String, enabled: OptionalParamKey, value: Binding<Double>, support: ParamSupport?
+        _ key: String, enabled: OptionalParamKey, value: Binding<Double>, support: ParamSupport?, info: String
     ) -> some View {
         let editable = paramEditable(support) && composer.snapshot.paramEnabled[enabled]
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Toggle(L10n.string(key), isOn: enabledBinding(enabled))
                     .disabled(!paramEditable(support))
+                    .help(L10n.string(info))
                 Slider(value: value, in: sliderRange(support))
                     .disabled(!editable)
                 Text(value.wrappedValue, format: .number.precision(.fractionLength(2)))
                     .frame(width: 40)
             }
             if !paramEditable(support) {
-                Text(paramDisabledReason(resolvedSupport(support)))
+                Text(disabledReason(support))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -462,7 +484,7 @@ struct ComposerView: View {
         let usesDefaultAdaptive =
             thinking?.defaultMode == .adaptive && effort?.wireName == "output_config.effort"
         let usesDefaultLevel = effort?.wireName.hasSuffix("thinkingLevel") == true
-        let supportsThinking = capabilities == nil || thinking != nil
+        let supportsThinking = thinking != nil
         let supportsBudget = thinking?.modes.contains(.enabled) == true && thinking?.budget != nil
         let adaptiveOnly =
             supportsThinking && !supportsBudget && thinking?.modes.contains(.adaptive) == true
@@ -495,7 +517,9 @@ struct ComposerView: View {
                         })
                 )
                 .disabled(!supportsThinking)
-                .help(supportsThinking ? "" : L10n.string("request.thinkingUnsupported"))
+                .help(
+                    supportsThinking
+                        ? L10n.string("request.paramInfoThinking") : L10n.string("request.thinkingUnsupported"))
                 if composer.snapshot.thinkingEnabled, supportsBudget, let budget = thinking?.budget {
                     HStack {
                         Text(L10n.string("request.budgetTokens"))
@@ -503,6 +527,7 @@ struct ComposerView: View {
                             L10n.string("request.budgetTokens"),
                             value: $composer.snapshot.thinkingBudgetTokens, format: .number
                         )
+                        .help(L10n.string("request.paramInfoBudgetTokens"))
                         .frame(width: 80)
                         .onChange(of: composer.snapshot.thinkingBudgetTokens) { _, value in
                             let maxBudget = thinkingBudgetMax(budget: budget)
@@ -539,22 +564,45 @@ struct ComposerView: View {
                 enabled: composer.snapshot.thinkingEnabled, budgetTokens: composer.snapshot.thinkingBudgetTokens))
     }
 
-    private func levelPicker(_ key: String, selection: Binding<String>, support: LevelSupport) -> some View {
+    private func levelPicker(
+        _ key: String, selection: Binding<String>, support: LevelSupport, info: String
+    ) -> some View {
         let value = support.levels.contains(selection.wrappedValue) ? selection.wrappedValue : support.defaultLevel
         return Picker(L10n.string(key), selection: Binding(get: { value }, set: { selection.wrappedValue = $0 })) {
             ForEach(support.levels, id: \.self) { level in
-                Text(level).tag(level)
+                Text(levelLabel(level)).tag(level)
             }
+        }
+        .help(L10n.string(info))
+    }
+
+    private func levelLabel(_ level: String) -> String {
+        switch level {
+        case "none": L10n.string("request.levelNone")
+        case "minimal": L10n.string("request.levelMinimal")
+        case "low": L10n.string("request.levelLow")
+        case "medium": L10n.string("request.levelMedium")
+        case "high": L10n.string("request.levelHigh")
+        case "xhigh": L10n.string("request.levelXhigh")
+        case "max": L10n.string("request.levelMax")
+        case "standard": L10n.string("request.levelStandard")
+        case "pro": L10n.string("request.levelPro")
+        default: level
         }
     }
 
     private func showsParam(_ support: ParamSupport?, capabilities: ModelCapabilities?) -> Bool {
-        guard capabilities != nil else { return true }
-        return support != nil
+        true
+    }
+
+    private func disabledReason(_ support: ParamSupport?) -> String {
+        let resolved = resolvedSupport(support)
+        if resolved == nil { return L10n.string("request.paramNotSupported") }
+        return paramDisabledReason(resolved)
     }
 
     private func paramEditable(_ support: ParamSupport?) -> Bool {
-        if model.providers.selectedCapabilities == nil { return true }
+        if evalMode || model.providers.selectedCapabilities == nil { return true }
         let thinking = ThinkingConfig(
             enabled: composer.snapshot.thinkingEnabled,
             budgetTokens: composer.snapshot.thinkingBudgetTokens)

@@ -36,10 +36,10 @@ public struct SendSession {
             messages: filterComposerMessages(composer.messages), systemPrompt: composer.snapshot.systemPrompt,
             customHeaders: composer.snapshot.customHeaders, environment: environments.selectedEnvironment)
         if !interpolated.missingVariables.isEmpty {
-            response.failValidation(
-                L10n.string(
-                    "environments.missingVariables",
-                    ["list": interpolated.missingVariables.joined(separator: ", ")]))
+            let notice = missingEnvironmentVariablesNotice(
+                names: interpolated.missingVariables,
+                hasEnvironment: environments.selectedEnvironment != nil)
+            response.failValidation(notice.message, detail: notice.detail)
             return
         }
         if interpolated.messages.isEmpty {

@@ -36,6 +36,9 @@ final class AppModel {
     var codeStreamOverride: Bool?
     var evalRunners: [EvalRunner] = []
     var evalResults: [String: EvalRunResult] = [:]
+    /// Runners and request captured when an eval starts, kept if a runner is removed afterward.
+    var evalResultRunners: [EvalRunner] = []
+    var evalExecutionRequest: EvalSharedRequest?
     var judgeConfig = JudgeConfig(enabled: false, runner: nil, rubric: defaultJudgeRubric)
     var judgeResult: JudgeResult?
     var evalRunning = false
@@ -219,6 +222,8 @@ final class AppModel {
             response.reset()
             evalRunners = []
             evalResults = [:]
+            evalResultRunners = []
+            evalExecutionRequest = nil
             judgeConfig = JudgeConfig(enabled: false, runner: nil, rubric: defaultJudgeRubric)
             judgeResult = nil
             evalError = nil
@@ -414,7 +419,8 @@ final class AppModel {
     func copyActiveResponse() {
         let text: String
         if ui.mainView == .eval {
-            let parts = evalRunners.compactMap { runner -> (String, String)? in
+            let runners = evalResultRunners.isEmpty ? evalRunners : evalResultRunners
+            let parts = runners.compactMap { runner -> (String, String)? in
                 let content = evalResults[runner.id]?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 return content.isEmpty ? nil : (runner.label, content)
             }
@@ -494,6 +500,8 @@ final class AppModel {
             customHeaders: request.customHeaders)
         evalRunners = record.runners
         evalResults = Dictionary(uniqueKeysWithValues: record.results.map { ($0.runnerId, $0) })
+        evalResultRunners = record.runners
+        evalExecutionRequest = record.request
         lastSavedEvalId = record.id
         judgeConfig = record.judgeConfig
         judgeResult = record.judgeResult
@@ -517,7 +525,7 @@ final class AppModel {
 
     var compatibilityPreviewWarnings: [String] {
         guard let provider = providers.selectedProvider else { return [] }
-        let source = workspaceComposer
+        let source = composer
         let messages = filterComposerMessages(source.messages)
         guard !messages.isEmpty else { return [] }
         let compatibility = buildCompatibleRequestFromComposer(
@@ -773,6 +781,8 @@ final class AppModel {
             historyFilters = HistoryFilters()
             evalRunners = []
             evalResults = [:]
+            evalResultRunners = []
+            evalExecutionRequest = nil
             judgeResult = nil
             evalCompareIds = []
             historyCompareMode = false
@@ -881,16 +891,15 @@ final class AppModel {
             paramEnabled: PartialParamEnabledState(evalComposer.snapshot.paramEnabled),
             stream: evalComposer.snapshot.stream,
             customHeaders: headersToHistoryEntries(evalComposer.snapshot.customHeaders),
-            thinkingEnabled: evalComposer.snapshot.thinkingEnabled,
-            thinkingBudgetTokens: evalComposer.snapshot.thinkingBudgetTokens, effort: evalComposer.snapshot.effort,
-            reasoningMode: evalComposer.snapshot.reasoningMode, verbosity: evalComposer.snapshot.verbosity)
+            thinkingEnabled: false, thinkingBudgetTokens: 0, effort: "", reasoningMode: "", verbosity: "")
         let prepared: EvalSharedRequest
         switch prepareEvalSharedRequest(shared, environment: environments.selectedEnvironment) {
         case .ready(let request):
             prepared = request
         case .missingVariables(let names):
-            evalError = L10n.string(
-                "environments.missingVariables", ["list": names.joined(separator: ", ")])
+            let notice = missingEnvironmentVariablesNotice(
+                names: names, hasEnvironment: environments.selectedEnvironment != nil)
+            evalError = "\(notice.message) \(notice.detail)"
             return
         case .noMessages:
             evalError = L10n.string("eval.noMessagesError")
@@ -900,6 +909,8 @@ final class AppModel {
         let providers = providers.providers
         let engine = EvalRunnerEngine(client: client)
         evalRunning = true
+        evalResultRunners = runners
+        evalExecutionRequest = prepared
         evalResults = Dictionary(uniqueKeysWithValues: runners.map { ($0.id, EvalRunResult(runnerId: $0.id)) })
         evalTask = Task {
             let results = await engine.run(runners: runners, providers: providers, request: prepared) { result in
@@ -958,12 +969,26 @@ final class AppModel {
     }
 
     func exportCurrentEvalRun(csv: Bool) {
-        guard let id = lastSavedEvalId, let record = evalRuns.records.first(where: { $0.id == id }) else { return }
+        guard !evalRunning, let record = currentEvalExportRecord() else { return }
         if csv {
             if let file = try? evalRunCSVExportFile(record, providers: providers.providers) { export(file) }
         } else if let file = try? evalRunJSONExportFile(record, providers: providers.providers) {
             export(file)
         }
+    }
+
+    var canExportCurrentEvalRun: Bool {
+        !evalRunning && currentEvalExportRecord() != nil
+    }
+
+    private func currentEvalExportRecord() -> EvalRunRecord? {
+        if let id = lastSavedEvalId, let record = evalRuns.records.first(where: { $0.id == id }) { return record }
+        let runners = evalResultRunners
+        guard !runners.isEmpty, let request = evalExecutionRequest else { return nil }
+        return EvalRunRecord(
+            request: request, runners: runners,
+            results: runners.map { evalResults[$0.id] ?? EvalRunResult(runnerId: $0.id) },
+            judgeConfig: judgeConfig, judgeResult: judgeResult)
     }
 
     enum DiscardAction: Equatable {

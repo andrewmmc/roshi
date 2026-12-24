@@ -311,6 +311,22 @@ import Testing
         #expect(["No message", "沒有訊息"].contains(historyListPreview(empty)))
     }
 
+    @Test func missingEnvironmentVariablesNoticeNamesTheVariablesAndTheFix() {
+        let previous = L10n.language
+        defer { L10n.language = previous }
+        L10n.language = .en
+        let withEnvironment = missingEnvironmentVariablesNotice(names: ["topic", "tone"], hasEnvironment: true)
+        #expect(withEnvironment.message == "Missing environment variables: topic, tone")
+        #expect(
+            withEnvironment.detail
+                == "Add these variables to the selected environment or remove the placeholders before sending.")
+        let withoutEnvironment = missingEnvironmentVariablesNotice(names: ["topic"], hasEnvironment: false)
+        #expect(withoutEnvironment.message == "Missing environment variables: topic")
+        #expect(
+            withoutEnvironment.detail
+                == "Select an environment with these variables or remove the placeholders before sending.")
+    }
+
     @Test func requestTabLabelUsesTheFirstUserMessage() {
         #expect(
             ["New Request", "新增請求"].contains(

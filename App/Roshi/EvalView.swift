@@ -24,6 +24,7 @@ struct EvalView: View {
                     }
                     .labelsHidden()
                     .frame(minWidth: 120, maxWidth: 180)
+                    .disabled(model.evalRunning)
                     Picker(L10n.string("request.model"), selection: $runnerModelId) {
                         ForEach(runnerModels) { item in
                             Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
@@ -31,6 +32,19 @@ struct EvalView: View {
                     }
                     .labelsHidden()
                     .frame(minWidth: 140, maxWidth: .infinity)
+                    .disabled(model.evalRunning)
+                    Menu {
+                        Button(L10n.string("request.addProvider")) {
+                            model.ui.setSettingsOpen(true, page: .providers)
+                        }
+                        Button(L10n.string("request.browseModels")) {
+                            model.ui.openModelMarket(providerId: runnerProviderId.isEmpty ? nil : runnerProviderId)
+                        }
+                        .disabled(runnerProviderId.isEmpty)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .disabled(model.evalRunning)
                     Spacer(minLength: 0)
                 }
                 HStack {
@@ -49,9 +63,9 @@ struct EvalView: View {
                     }
                     Spacer(minLength: 0)
                     Button(L10n.string("eval.exportRunJson")) { model.exportCurrentEvalRun(csv: false) }
-                        .disabled(model.evalRunning || model.lastSavedEvalId == nil)
+                        .disabled(!model.canExportCurrentEvalRun)
                     Button(L10n.string("eval.exportMetricsCsv")) { model.exportCurrentEvalRun(csv: true) }
-                        .disabled(model.evalRunning || model.lastSavedEvalId == nil)
+                        .disabled(!model.canExportCurrentEvalRun)
                 }
                 if let evalError = model.evalError {
                     Text(evalError).font(.caption).foregroundStyle(.red)
@@ -81,6 +95,7 @@ struct EvalView: View {
                         }
                         .labelsHidden()
                         .frame(minWidth: 120, maxWidth: 180)
+                        .disabled(model.evalRunning)
                         Picker(L10n.string("eval.judgeModel"), selection: judgeModelBinding) {
                             ForEach(judgeModels) { item in
                                 Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
@@ -88,16 +103,26 @@ struct EvalView: View {
                         }
                         .labelsHidden()
                         .frame(minWidth: 140, maxWidth: .infinity)
+                        .disabled(model.evalRunning)
                     }
                     Text(L10n.string("eval.rubric")).font(.caption).foregroundStyle(.secondary)
                     TextEditor(text: $model.judgeConfig.rubric)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                        .disabled(model.evalRunning)
                 }
 
                 ScrollView {
+                    if resultRunners.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.string("eval.emptyResultsTitle")).font(.callout.weight(.medium))
+                            Text(L10n.string("eval.emptyResultsDescription"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading)], spacing: 8) {
-                        ForEach(model.evalRunners) { runner in
+                        ForEach(resultRunners) { runner in
                             resultCard(runner)
                         }
                     }
@@ -127,6 +152,10 @@ struct EvalView: View {
                 runnerModelId = runnerModels.first?.id ?? ""
             }
         }
+    }
+
+    private var resultRunners: [EvalRunner] {
+        model.evalResultRunners.isEmpty ? model.evalRunners : model.evalResultRunners
     }
 
     private var runnerModels: [ProviderModel] {
@@ -252,8 +281,8 @@ struct EvalView: View {
     @ViewBuilder
     private var evalCompare: some View {
         if model.evalCompareIds.count == 2,
-            let first = model.evalRunners.first(where: { $0.id == model.evalCompareIds[0] }),
-            let second = model.evalRunners.first(where: { $0.id == model.evalCompareIds[1] }),
+            let first = resultRunners.first(where: { $0.id == model.evalCompareIds[0] }),
+            let second = resultRunners.first(where: { $0.id == model.evalCompareIds[1] }),
             let left = model.evalResults[first.id], let right = model.evalResults[second.id]
         {
             VStack(alignment: .leading, spacing: 4) {
@@ -289,8 +318,8 @@ struct EvalView: View {
                 }
                 Text(
                     L10n.string(
-                        "history.similarity",
-                        ["percent": String(format: "%.1f", jaccardSimilarity(left.content, right.content) * 100)])
+                        "eval.jaccardSimilarity",
+                        ["value": String(format: "%.1f%%", jaccardSimilarity(left.content, right.content) * 100)])
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

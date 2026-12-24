@@ -265,7 +265,5 @@ public func buildNormalizedRequestForRunner(
         presencePenalty: enabled.presencePenalty ? shared.presencePenalty : nil,
         stream: stream ?? shared.stream,
         systemPrompt: shared.systemPrompt.isEmpty ? nil : shared.systemPrompt,
-        thinking: shared.thinkingEnabled == true
-            ? ThinkingConfig(enabled: true, budgetTokens: shared.thinkingBudgetTokens ?? 0) : nil,
-        effort: shared.effort, reasoningMode: shared.reasoningMode, verbosity: shared.verbosity)
+        thinking: nil, effort: nil, reasoningMode: nil, verbosity: nil)
 }

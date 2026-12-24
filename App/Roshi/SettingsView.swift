@@ -114,7 +114,7 @@ struct SettingsView: View {
             Section {
                 Text(L10n.string("settings.resetApplicationDescription"))
                     .foregroundStyle(.secondary)
-                Button(L10n.string("settings.resetProvidersOnly")) { presentReset(.providers) }
+                Button(L10n.string("providers.resetToDefault")) { presentReset(.providers) }
                 Button(L10n.string("settings.resetEntireApplication"), role: .destructive) { presentReset(.all) }
             } header: {
                 Text(L10n.string("settings.resetApplication"))
@@ -441,7 +441,7 @@ struct SettingsView: View {
     }
 
     private func marketEmptyLabel(for provider: ProviderConfig) -> String {
-        if model.modelMarketAddedOnly {
+        if model.modelMarketAddedOnly, provider.isBuiltIn {
             return provider.models.isEmpty
                 ? L10n.string("models.noModelsAdded") : L10n.string("models.noAddedModelsMatch")
         }
@@ -703,12 +703,18 @@ struct ProviderEditor: View {
                     Text(L10n.string("providers.authNone")).tag(ProviderAuthType.none)
                 }
                 .disabled(provider.isBuiltIn)
-                if authType == .apiKeyHeader || authType == .queryParam {
+                if authType == .apiKeyHeader {
                     TextField(L10n.string("providers.headerName"), text: $headerName)
                         .disabled(provider.isBuiltIn)
                 }
-                TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
-                TextField(L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint)
+                if providerProtocol != .openAIResponses {
+                    TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
+                }
+                if type == .openAICompatible,
+                    providerProtocol == .openAIResponses || providerProtocol == .openAIChatCompletions
+                {
+                    TextField(L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint)
+                }
                 Text(L10n.string("providers.customHeaders")).font(.caption)
                 ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
                     HStack {
@@ -730,7 +736,7 @@ struct ProviderEditor: View {
                     confirmProviderDelete = true
                 }
             } else if provider.isBuiltIn {
-                Button(L10n.string("settings.resetProvidersOnly")) {
+                Button(L10n.string("providers.resetToDefault")) {
                     Task {
                         do {
                             try await model.providers.resetProvider(provider.id)

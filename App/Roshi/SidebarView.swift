@@ -13,21 +13,26 @@ struct SidebarView: View {
     @State private var confirmClearHistory = false
     @State private var pendingDelete: PendingDelete?
     @State private var confirmDelete = false
+    @State private var collapsedFolders: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $model.ui.sidebarSection) {
-                Text(L10n.string("navigation.history")).tag(SidebarSection.history)
-                Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
-                Text(L10n.string("navigation.eval")).tag(SidebarSection.evals)
-            }
-            .pickerStyle(.segmented)
-            .padding(8)
+            if model.ui.mainView == .eval {
+                evals
+            } else {
+                Picker("", selection: $model.ui.sidebarSection) {
+                    Text(L10n.string("navigation.history")).tag(SidebarSection.history)
+                    Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
+                    Text(L10n.string("navigation.eval")).tag(SidebarSection.evals)
+                }
+                .pickerStyle(.segmented)
+                .padding(8)
 
-            switch model.ui.sidebarSection {
-            case .history: history
-            case .collections: collections
-            case .evals: evals
+                switch model.ui.sidebarSection {
+                case .history: history
+                case .collections: collections
+                case .evals: evals
+                }
             }
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 240)
@@ -71,48 +76,55 @@ struct SidebarView: View {
                 Button(L10n.string("history.filtersTitle")) { model.historyFiltersOpen = true }
             }
             .padding(.horizontal, 8)
-            List(filterHistoryEntries(model.history.entries, filters: model.historyFilters)) { entry in
-                HStack(alignment: .top) {
-                    if model.historyCompareMode {
-                        Toggle(
-                            "",
-                            isOn: Binding(
-                                get: { model.historyCompareIds.contains(entry.id) },
-                                set: { _ in model.toggleHistoryCompare(entry.id) })
-                        )
-                        .labelsHidden()
-                    }
-                    Button {
-                        model.requestRestoreHistory(entry)
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text("\(entry.providerName) / \(entry.modelId)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(historyListPreview(entry))
-                                .lineLimit(2)
-                                .foregroundStyle(entry.error == nil ? Color.primary : Color.red)
-                            HStack(spacing: 4) {
-                                Text(formatRelativeTime(entry.createdAt))
-                                if let duration = entry.durationMs {
-                                    Text("·")
-                                    Text(L10n.string("history.duration", ["duration": String(Int(duration))]))
-                                }
-                            }
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
+            List {
+                if model.history.entries.isEmpty {
+                    listEmptyState(title: "history.empty", description: "history.description")
+                } else if filteredHistory.isEmpty {
+                    Text(L10n.string("history.noMatches")).foregroundStyle(.secondary)
                 }
-                .contextMenu {
-                    Button(L10n.string("history.exportAsJson")) {
-                        if let file = try? historyEntryExportFile(entry, providers: model.providers.providers) {
-                            model.export(file)
+                ForEach(filteredHistory) { entry in
+                    HStack(alignment: .top) {
+                        if model.historyCompareMode {
+                            Toggle(
+                                "",
+                                isOn: Binding(
+                                    get: { model.historyCompareIds.contains(entry.id) },
+                                    set: { _ in model.toggleHistoryCompare(entry.id) })
+                            )
+                            .labelsHidden()
                         }
+                        Button {
+                            model.requestRestoreHistory(entry)
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text("\(entry.providerName) / \(entry.modelId)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(historyListPreview(entry))
+                                    .lineLimit(2)
+                                    .foregroundStyle(entry.error == nil ? Color.primary : Color.red)
+                                HStack(spacing: 4) {
+                                    Text(formatRelativeTime(entry.createdAt))
+                                    if let duration = entry.durationMs {
+                                        Text("·")
+                                        Text(L10n.string("history.duration", ["duration": String(Int(duration))]))
+                                    }
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
-                    Button(L10n.string("common.delete"), role: .destructive) {
-                        Task { try? await model.history.deleteEntry(entry.id) }
+                    .contextMenu {
+                        Button(L10n.string("history.exportAsJson")) {
+                            if let file = try? historyEntryExportFile(entry, providers: model.providers.providers) {
+                                model.export(file)
+                            }
+                        }
+                        Button(L10n.string("common.delete"), role: .destructive) {
+                            Task { try? await model.history.deleteEntry(entry.id) }
+                        }
                     }
                 }
             }
@@ -183,11 +195,22 @@ struct SidebarView: View {
                     model.nameDraft = ""
                     model.namePrompt = .newFolder
                 }
+                if model.collections.savedRequests.isEmpty && model.collections.collections.isEmpty {
+                    listEmptyState(title: "collections.noSavedRequests", description: "collections.emptyDescription")
+                } else if !collectionQuery.isEmpty, visibleCollections.isEmpty, filteredSavedRequests(in: nil).isEmpty {
+                    listEmptyState(title: "collections.noResults", description: "collections.noResultsDescription")
+                }
                 ForEach(visibleCollections) { collection in
-                    Section(collection.name) {
-                        ForEach(filteredSavedRequests(in: collection.id)) { saved in
-                            savedRequestRow(saved)
+                    Section {
+                        if !collapsedFolders.contains(collection.id) {
+                            ForEach(filteredSavedRequests(in: collection.id)) { saved in
+                                savedRequestRow(saved)
+                            }
                         }
+                    } header: {
+                        folderHeader(
+                            title: collection.name, count: filteredSavedRequests(in: collection.id).count,
+                            id: collection.id)
                     }
                     .contextMenu {
                         Button(L10n.string("collections.renameFolder")) {
@@ -200,10 +223,16 @@ struct SidebarView: View {
                     }
                 }
                 if ungroupedRequestsVisible {
-                    Section(L10n.string("collections.ungrouped")) {
-                        ForEach(filteredSavedRequests(in: nil)) { saved in
-                            savedRequestRow(saved)
+                    Section {
+                        if !collapsedFolders.contains("ungrouped") {
+                            ForEach(filteredSavedRequests(in: nil)) { saved in
+                                savedRequestRow(saved)
+                            }
                         }
+                    } header: {
+                        folderHeader(
+                            title: L10n.string("collections.ungrouped"),
+                            count: filteredSavedRequests(in: nil).count, id: "ungrouped")
                     }
                 }
             }
@@ -222,11 +251,22 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 8)
             List {
+                if model.evalRuns.records.isEmpty && model.evalRuns.collections.isEmpty {
+                    listEmptyState(title: "eval.noSavedRuns", description: "eval.noSavedRunsDescription")
+                } else if !evalQuery.isEmpty, visibleEvalCollections.isEmpty, filteredEvalRuns(in: nil).isEmpty {
+                    listEmptyState(title: "collections.noResults", description: "eval.noResultsDescription")
+                }
                 ForEach(visibleEvalCollections) { collection in
-                    Section(collection.name) {
-                        ForEach(filteredEvalRuns(in: collection.id)) { record in
-                            evalRunRow(record)
+                    Section {
+                        if !collapsedFolders.contains("eval-\(collection.id)") {
+                            ForEach(filteredEvalRuns(in: collection.id)) { record in
+                                evalRunRow(record)
+                            }
                         }
+                    } header: {
+                        folderHeader(
+                            title: collection.name, count: filteredEvalRuns(in: collection.id).count,
+                            id: "eval-\(collection.id)")
                     }
                     .contextMenu {
                         Button(L10n.string("eval.renameFolderTitle")) {
@@ -239,14 +279,24 @@ struct SidebarView: View {
                     }
                 }
                 if ungroupedEvalRunsVisible {
-                    Section(L10n.string("collections.ungrouped")) {
-                        ForEach(filteredEvalRuns(in: nil)) { record in
-                            evalRunRow(record)
+                    Section {
+                        if !collapsedFolders.contains("eval-ungrouped") {
+                            ForEach(filteredEvalRuns(in: nil)) { record in
+                                evalRunRow(record)
+                            }
                         }
+                    } header: {
+                        folderHeader(
+                            title: L10n.string("collections.ungrouped"), count: filteredEvalRuns(in: nil).count,
+                            id: "eval-ungrouped")
                     }
                 }
             }
         }
+    }
+
+    private var filteredHistory: [HistoryEntry] {
+        filterHistoryEntries(model.history.entries, filters: model.historyFilters)
     }
 
     private var collectionQuery: String {
@@ -288,6 +338,7 @@ struct SidebarView: View {
         } label: {
             VStack(alignment: .leading) {
                 Text(saved.name)
+                    .fontWeight(saved.id == model.composer.snapshot.activeSavedRequestId ? .semibold : .regular)
                 Text("\(saved.providerName) / \(saved.modelId)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -368,7 +419,7 @@ struct SidebarView: View {
                         let label = record.runners.first(where: { $0.id == winner })?.label
                     {
                         Text("·")
-                        Text("\(L10n.string("eval.judgeWinner")): \(label)")
+                        Text(L10n.string("eval.winnerLine", ["label": label]))
                     }
                 }
                 .font(.caption2)
@@ -405,6 +456,32 @@ struct SidebarView: View {
                 askToDelete(.evalRun(id: record.id, name: record.name ?? L10n.string("eval.untitledRun")))
             }
         }
+    }
+
+    private func folderHeader(title: String, count: Int, id: String) -> some View {
+        Button {
+            if collapsedFolders.contains(id) {
+                collapsedFolders.remove(id)
+            } else {
+                collapsedFolders.insert(id)
+            }
+        } label: {
+            HStack {
+                Image(systemName: collapsedFolders.contains(id) ? "chevron.right" : "chevron.down")
+                Text(title)
+                Spacer()
+                Text("\(count)").foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func listEmptyState(title: String, description: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.string(title)).font(.callout.weight(.medium))
+            Text(L10n.string(description)).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 8)
     }
 
     private func askToDelete(_ item: PendingDelete) {
