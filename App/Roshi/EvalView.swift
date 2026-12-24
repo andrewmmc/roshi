@@ -46,6 +46,9 @@ struct EvalView: View {
                     }
                     Spacer(minLength: 0)
                 }
+                if let evalError = model.evalError {
+                    Text(evalError).font(.caption).foregroundStyle(.red)
+                }
                 List {
                     ForEach(model.evalRunners) { runner in
                         HStack {
@@ -96,7 +99,12 @@ struct EvalView: View {
                         if let error = judge.error {
                             Text(error).foregroundStyle(.red)
                         } else if let winner = judge.winnerRunnerId {
-                            Text(L10n.string("eval.winnerLine", ["label": winner]))
+                            Text(
+                                L10n.string(
+                                    "eval.winnerLine",
+                                    [
+                                        "label": model.evalRunners.first { $0.id == winner }?.label ?? winner
+                                    ]))
                         }
                     }
                 }

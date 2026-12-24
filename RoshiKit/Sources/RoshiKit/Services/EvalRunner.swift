@@ -92,8 +92,10 @@ public struct EvalRunnerEngine: Sendable {
             messages: base.messages, systemPrompt: base.systemPrompt ?? "", temperature: request.temperature,
             maxTokens: request.maxTokens, topP: request.topP, topK: request.topK,
             frequencyPenalty: request.frequencyPenalty, presencePenalty: request.presencePenalty,
-            paramEnabled: paramEnabledFromRequest(base), stream: request.stream, thinkingEnabled: false,
-            thinkingBudgetTokens: 0, effort: "", reasoningMode: "", verbosity: "")
+            paramEnabled: paramEnabledFromRequest(base), stream: request.stream,
+            thinkingEnabled: request.thinkingEnabled ?? false,
+            thinkingBudgetTokens: request.thinkingBudgetTokens ?? 0, effort: request.effort ?? "",
+            reasoningMode: request.reasoningMode ?? "", verbosity: request.verbosity ?? "")
         let compatibility = buildCompatibleRequestFromComposer(
             composer: fields, messages: base.messages, model: model, provider: provider,
             selectedModelId: runner.modelId,

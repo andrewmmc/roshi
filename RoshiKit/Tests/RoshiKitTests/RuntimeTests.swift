@@ -59,6 +59,41 @@ import Testing
         #expect(curl.contains("curl"))
     }
 
+    @Test func evalRequestInterpolatesVariablesAndKeepsCapabilityParams() throws {
+        L10n.language = .en
+        let environment = Environment(
+            name: "dev", variables: [EnvironmentVariable(key: "topic", value: "latency")])
+        let shared = EvalSharedRequest(
+            messages: [NormalizedMessage(role: .user, content: "Summarize {{topic}}")], systemPrompt: "",
+            temperature: 1, maxTokens: 10, topP: 1, topK: 0, frequencyPenalty: 0, presencePenalty: 0,
+            paramEnabled: nil, stream: true, customHeaders: [], thinkingEnabled: true, thinkingBudgetTokens: 2048,
+            effort: "high", reasoningMode: "standard", verbosity: "low")
+        guard case .ready(let prepared) = prepareEvalSharedRequest(shared, environment: environment) else {
+            Issue.record("expected interpolated eval request")
+            return
+        }
+        #expect(prepared.messages.first?.content == "Summarize latency")
+        #expect(prepared.effort == "high")
+        let request = buildNormalizedRequestForRunner(prepared, modelId: "gpt-5")
+        #expect(request.effort == "high")
+        #expect(request.thinking?.budgetTokens == 2048)
+
+        let missing = prepareEvalSharedRequest(shared, environment: nil)
+        #expect(missing == .missingVariables(["topic"]))
+        let empty = EvalSharedRequest(
+            messages: [], systemPrompt: "", temperature: 1, maxTokens: 10, topP: 1, topK: 0, frequencyPenalty: 0,
+            presencePenalty: 0, paramEnabled: nil, stream: true, customHeaders: [])
+        #expect(prepareEvalSharedRequest(empty, environment: nil) == .noMessages)
+
+        let legacy = """
+            {"messages":[],"systemPrompt":"","temperature":1,"maxTokens":10,"topP":1,"topK":0,\
+            "frequencyPenalty":0,"presencePenalty":0,"stream":true,"customHeaders":[]}
+            """
+        let decoded = try JSONDecoder().decode(EvalSharedRequest.self, from: Data(legacy.utf8))
+        #expect(decoded.effort == nil)
+        #expect(decoded.thinkingEnabled == nil)
+    }
+
     @Test func providerStoreSeedsBuiltinsAndKeepsKeysOutOfFiles() async throws {
         let database = AppDatabase.inMemory()
         let secrets = InMemorySecretStore()

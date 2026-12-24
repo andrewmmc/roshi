@@ -32,6 +32,7 @@ final class AppModel {
     var judgeConfig = JudgeConfig(enabled: false, runner: nil, rubric: defaultJudgeRubric)
     var judgeResult: JudgeResult?
     var evalRunning = false
+    var evalError: String?
     var saveName = ""
     var showSaveDialog = false
     var saveCollectionId: String?
@@ -70,11 +71,35 @@ final class AppModel {
         catalog = ModelCatalogStore(api: ModelsAPI(database: database))
     }
 
+    var sendDisabledReason: String? {
+        if providers.selectedProvider == nil { return L10n.string("request.selectAProvider") }
+        if providers.selectedModelId == nil { return L10n.string("request.selectAModel") }
+        if providers.selectedProvider?.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            return L10n.string("request.addApiKey")
+        }
+        return nil
+    }
+
+    var modalPresented: Bool {
+        ui.settingsOpen || ui.commandPaletteOpen || ui.shortcutsOpen || ui.aboutOpen || historyFiltersOpen
+            || showSaveDialog || environmentPreviewOpen || namePrompt != nil
+    }
+
+    func cancelActiveWork() {
+        guard !modalPresented else { return }
+        if evalRunning {
+            cancelEval()
+        } else if response.isLoading {
+            cancelSend()
+        }
+    }
+
     var client: LLMClient { LLMClient(proxy: proxy.config) }
 
     func bootstrap() async {
         do {
             try await proxy.load()
+            catalog = makeCatalogStore()
             try await providers.load()
             try await history.load()
             try await collections.load()
@@ -93,6 +118,10 @@ final class AppModel {
 
     func send() {
         guard sendTask == nil else { return }
+        if let reason = sendDisabledReason {
+            toasts.show(reason)
+            return
+        }
         let session = SendSession(
             providers: providers, composer: composer, response: response, history: history, environments: environments,
             toasts: toasts, client: client)
@@ -241,9 +270,11 @@ final class AppModel {
             maxTokens: request.maxTokens, topP: request.topP, topK: request.topK,
             frequencyPenalty: request.frequencyPenalty, presencePenalty: request.presencePenalty,
             paramEnabled: request.paramEnabled ?? PartialParamEnabledState(), stream: request.stream,
-            thinkingEnabled: composer.snapshot.thinkingEnabled,
-            thinkingBudgetTokens: composer.snapshot.thinkingBudgetTokens, effort: composer.snapshot.effort,
-            reasoningMode: composer.snapshot.reasoningMode, verbosity: composer.snapshot.verbosity,
+            thinkingEnabled: request.thinkingEnabled ?? composer.snapshot.thinkingEnabled,
+            thinkingBudgetTokens: request.thinkingBudgetTokens ?? composer.snapshot.thinkingBudgetTokens,
+            effort: request.effort ?? composer.snapshot.effort,
+            reasoningMode: request.reasoningMode ?? composer.snapshot.reasoningMode,
+            verbosity: request.verbosity ?? composer.snapshot.verbosity,
             customHeaders: request.customHeaders)
         evalRunners = record.runners
         evalResults = Dictionary(uniqueKeysWithValues: record.results.map { ($0.runnerId, $0) })
@@ -391,14 +422,26 @@ final class AppModel {
 
     func saveCurrentRequest() async {
         do {
-            let saved = try await collections.saveRequest(
-                collectionId: saveCollectionId, name: saveName,
-                provider: providers.selectedProvider,
-                modelId: providers.selectedModelId, snapshot: snapshotForSave())
+            let activeId = composer.snapshot.activeSavedRequestId
+            let saved: SavedRequest
+            if let activeId, collections.savedRequests.contains(where: { $0.id == activeId && $0.isTemplate != true }) {
+                saved = try await collections.updateSavedRequest(
+                    activeId, name: saveName, provider: providers.selectedProvider,
+                    modelId: providers.selectedModelId, snapshot: snapshotForSave())
+                if saved.collectionId != saveCollectionId {
+                    _ = try await collections.moveSavedRequest(saved.id, to: saveCollectionId)
+                }
+                toasts.show(L10n.string("collections.savedRequestUpdated"))
+            } else {
+                saved = try await collections.saveRequest(
+                    collectionId: saveCollectionId, name: saveName,
+                    provider: providers.selectedProvider,
+                    modelId: providers.selectedModelId, snapshot: snapshotForSave())
+                toasts.show(L10n.string("collections.requestSaved"))
+            }
             composer.snapshot.activeSavedRequestId = saved.id
-            composer.snapshot.activeCollectionId = saved.collectionId
+            composer.snapshot.activeCollectionId = saveCollectionId
             showSaveDialog = false
-            toasts.show(L10n.string("collections.requestSaved"))
         } catch {
             toasts.show(error.localizedDescription)
         }
@@ -451,7 +494,7 @@ final class AppModel {
             evalRuns = EvalRunsStore(database: database)
             proxy = ProxyStore(database: database)
             tabs = TabStore(database: database)
-            catalog = ModelCatalogStore(api: ModelsAPI(database: database))
+            catalog = makeCatalogStore()
             composer.reset()
             response.reset()
             historyFilters = HistoryFilters()
@@ -494,16 +537,37 @@ final class AppModel {
 
     func generatedCode() -> String {
         guard let provider = providers.selectedProvider else { return "" }
-        let fields = composer.snapshot.requestFields
-        let request = buildNormalizedRequestFromComposer(
-            fields, modelId: providers.selectedModelId ?? "", messages: filterComposerMessages(composer.messages))
+        let interpolated = interpolateComposerFields(
+            messages: filterComposerMessages(composer.messages), systemPrompt: composer.snapshot.systemPrompt,
+            customHeaders: composer.snapshot.customHeaders, environment: environments.selectedEnvironment)
+        var fields = composer.snapshot.requestFields
+        fields.messages = interpolated.messages
+        fields.systemPrompt = interpolated.systemPrompt
+        let compatibility = buildCompatibleRequestFromComposer(
+            composer: fields, messages: interpolated.messages, model: providers.selectedModel, provider: provider,
+            selectedModelId: providers.selectedModelId)
         return generateCode(
-            language: codeLanguage, provider: provider, request: request,
-            customHeaders: headersToRecord(composer.snapshot.customHeaders))
+            language: codeLanguage, provider: provider, request: compatibility.request,
+            customHeaders: headersToRecord(interpolated.customHeaders))
+    }
+
+    func refreshCatalog() async {
+        catalog = makeCatalogStore()
+        await catalog.load(force: true)
+    }
+
+    private func makeCatalogStore() -> ModelCatalogStore {
+        let session = URLSession(configuration: proxy.config.sessionConfiguration())
+        return ModelCatalogStore(api: ModelsAPI(session: session, database: database))
     }
 
     func runEval() {
         guard !evalRunning else { return }
+        evalError = nil
+        if evalRunners.isEmpty {
+            evalError = L10n.string("eval.noRunnersError")
+            return
+        }
         let shared = EvalSharedRequest(
             messages: filterComposerMessages(composer.messages), systemPrompt: composer.snapshot.systemPrompt,
             temperature: composer.snapshot.temperature, maxTokens: composer.snapshot.maxTokens,
@@ -511,23 +575,39 @@ final class AppModel {
             topK: composer.snapshot.topK, frequencyPenalty: composer.snapshot.frequencyPenalty,
             presencePenalty: composer.snapshot.presencePenalty,
             paramEnabled: PartialParamEnabledState(composer.snapshot.paramEnabled), stream: composer.snapshot.stream,
-            customHeaders: headersToHistoryEntries(composer.snapshot.customHeaders))
+            customHeaders: headersToHistoryEntries(composer.snapshot.customHeaders),
+            thinkingEnabled: composer.snapshot.thinkingEnabled,
+            thinkingBudgetTokens: composer.snapshot.thinkingBudgetTokens, effort: composer.snapshot.effort,
+            reasoningMode: composer.snapshot.reasoningMode, verbosity: composer.snapshot.verbosity)
+        let prepared: EvalSharedRequest
+        switch prepareEvalSharedRequest(shared, environment: environments.selectedEnvironment) {
+        case .ready(let request):
+            prepared = request
+        case .missingVariables(let names):
+            evalError = L10n.string(
+                "environments.missingVariables", ["list": names.joined(separator: ", ")])
+            return
+        case .noMessages:
+            evalError = L10n.string("eval.noMessagesError")
+            return
+        }
         let runners = evalRunners
         let providers = providers.providers
         let engine = EvalRunnerEngine(client: client)
         evalRunning = true
         evalResults = Dictionary(uniqueKeysWithValues: runners.map { ($0.id, EvalRunResult(runnerId: $0.id)) })
         evalTask = Task {
-            let results = await engine.run(runners: runners, providers: providers, request: shared) { result in
+            let results = await engine.run(runners: runners, providers: providers, request: prepared) { result in
                 Task { @MainActor in self.evalResults[result.runnerId] = result }
             }
             for result in results { evalResults[result.runnerId] = result }
             if judgeConfig.enabled {
                 judgeResult = await engine.judge(
-                    config: judgeConfig, providers: providers, request: shared, runners: runners, results: results)
+                    config: judgeConfig, providers: providers, request: prepared, runners: runners, results: results)
             }
             let record = EvalRunRecord(
-                request: shared, runners: runners, results: results, judgeConfig: judgeConfig, judgeResult: judgeResult)
+                request: prepared, runners: runners, results: results, judgeConfig: judgeConfig,
+                judgeResult: judgeResult)
             if let saved = try? await evalRuns.save(record) {
                 lastSavedEvalId = saved.id
                 nameDraft = saved.name ?? ""
@@ -541,8 +621,15 @@ final class AppModel {
     func cancelEval() { evalTask?.cancel() }
 
     func beginSaveRequest() {
-        saveName = ""
-        saveCollectionId = composer.snapshot.activeCollectionId
+        if let id = composer.snapshot.activeSavedRequestId,
+            let saved = collections.savedRequests.first(where: { $0.id == id && $0.isTemplate != true })
+        {
+            saveName = saved.name
+            saveCollectionId = saved.collectionId
+        } else {
+            saveName = ""
+            saveCollectionId = composer.snapshot.activeCollectionId
+        }
         showSaveDialog = true
     }
 

@@ -59,6 +59,8 @@ struct ContentView: View {
         .overlay(alignment: .bottom) {
             ToastBanner(store: model.toasts)
         }
+        .onExitCommand { model.cancelActiveWork() }
+        .id(model.language.language)
         .overlay {
             if let error = model.loadError {
                 ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
@@ -67,7 +69,10 @@ struct ContentView: View {
         .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
         .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
         .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
-        .onChange(of: model.environments.selectedEnvironmentId) { _, _ in model.schedulePersist() }
+        .onChange(of: model.environments.selectedEnvironmentId) { _, _ in
+            model.schedulePersist()
+            model.evalError = nil
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.persistActiveTab() }
         }
@@ -247,6 +252,10 @@ struct ToastBanner: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(.regularMaterial, in: Capsule())
+                    .task(id: toast.id) {
+                        try? await Task.sleep(for: .seconds(toast.duration))
+                        store.remove(toast.id)
+                    }
             }
         }
         .padding()

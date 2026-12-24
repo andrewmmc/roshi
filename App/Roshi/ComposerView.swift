@@ -57,7 +57,11 @@ struct ComposerView: View {
                 }
                 Button(L10n.string("request.send")) { model.send() }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(model.response.isLoading)
+                    .disabled(model.response.isLoading || model.sendDisabledReason != nil)
+                    .help(model.sendDisabledReason ?? L10n.string("request.send"))
+                if let reason = model.sendDisabledReason, !model.response.isLoading {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(12)
@@ -202,6 +206,13 @@ struct ComposerView: View {
                 HStack {
                     TextField(L10n.string("request.customHeaderName"), text: headerKey(index))
                     TextField(L10n.string("request.customHeaderValue"), text: headerValue(index))
+                    Button(role: .destructive) {
+                        model.composer.snapshot.customHeaders.remove(at: index)
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .help(L10n.string("request.removeHeader"))
+                    .accessibilityLabel(L10n.string("request.removeHeader"))
                 }
             }
             Button(L10n.string("request.addHeader")) {
