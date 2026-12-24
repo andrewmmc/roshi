@@ -1106,27 +1106,26 @@ final class AppModel {
         showSaveDialog = true
     }
 
-    func applyNamePrompt() async {
-        guard let prompt = namePrompt else { return }
+    func applyNamePrompt(_ prompt: NamePrompt, name: String) async {
         do {
             switch prompt {
             case .newFolder:
-                _ = try await collections.addCollection(name: nameDraft)
+                _ = try await collections.addCollection(name: name)
                 toasts.show(L10n.string("collections.folderCreated"))
             case .renameFolder(let id):
-                try await collections.renameCollection(id, name: nameDraft)
+                try await collections.renameCollection(id, name: name)
                 toasts.show(L10n.string("collections.folderRenamed"))
             case .renameRequest(let id):
-                try await collections.renameSavedRequest(id, name: nameDraft)
+                try await collections.renameSavedRequest(id, name: name)
                 toasts.show(L10n.string("collections.requestRenamed"))
             case .newEvalFolder:
-                _ = try await evalRuns.addCollection(name: nameDraft)
+                _ = try await evalRuns.addCollection(name: name)
                 toasts.show(L10n.string("eval.folderCreatedToast"))
             case .renameEvalFolder(let id):
-                try await evalRuns.renameCollection(id, name: nameDraft)
+                try await evalRuns.renameCollection(id, name: name)
                 toasts.show(L10n.string("eval.folderRenamedToast"))
             case .renameEvalRun(let id):
-                try await evalRuns.rename(id, name: nameDraft)
+                try await evalRuns.rename(id, name: name)
                 toasts.show(L10n.string("eval.runRenamedToast"))
             }
             namePrompt = nil

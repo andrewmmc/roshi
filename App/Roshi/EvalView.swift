@@ -1,10 +1,15 @@
 import RoshiKit
 import SwiftUI
 
+private enum EvalResultsPane: Hashable {
+    case results, compare
+}
+
 struct EvalView: View {
     @Bindable var model: AppModel
     @State private var runnerProviderId = ""
     @State private var runnerModelId = ""
+    @State private var resultsPane: EvalResultsPane = .results
 
     var body: some View {
         HSplitView {
@@ -20,18 +25,18 @@ struct EvalView: View {
                         }
                     }
                 } else {
+                    Text(L10n.string("eval.runners")).font(.headline)
                     Text(L10n.string("eval.runnersHint"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack {
+                    HStack(alignment: .bottom) {
                         Picker(L10n.string("request.provider"), selection: $runnerProviderId) {
                             ForEach(sortProvidersByName(model.providers.providers)) { provider in
                                 Text(provider.name).tag(provider.id)
                             }
                         }
-                        .labelsHidden()
                         .frame(minWidth: 120, maxWidth: 180)
                         .disabled(model.evalRunning)
                         Picker(L10n.string("request.model"), selection: $runnerModelId) {
@@ -42,7 +47,6 @@ struct EvalView: View {
                                 Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
                             }
                         }
-                        .labelsHidden()
                         .frame(minWidth: 140, maxWidth: .infinity)
                         .disabled(model.evalRunning)
                         Menu {
@@ -104,6 +108,7 @@ struct EvalView: View {
                 }
                 .frame(maxHeight: 140)
 
+                Text(L10n.string("eval.judge")).font(.headline)
                 Text(L10n.string("eval.judgeDescription"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -116,13 +121,12 @@ struct EvalView: View {
                         .foregroundStyle(.secondary)
                 }
                 if model.judgeConfig.enabled {
-                    HStack {
+                    HStack(alignment: .bottom) {
                         Picker(L10n.string("eval.judgeProvider"), selection: judgeProviderBinding) {
                             ForEach(sortProvidersByName(model.providers.providers)) { provider in
                                 Text(provider.name).tag(provider.id)
                             }
                         }
-                        .labelsHidden()
                         .frame(minWidth: 120, maxWidth: 180)
                         .disabled(model.evalRunning)
                         Picker(L10n.string("eval.judgeModel"), selection: judgeModelBinding) {
@@ -133,7 +137,6 @@ struct EvalView: View {
                                 Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
                             }
                         }
-                        .labelsHidden()
                         .frame(minWidth: 140, maxWidth: .infinity)
                         .disabled(model.evalRunning)
                     }
@@ -144,22 +147,32 @@ struct EvalView: View {
                         .disabled(model.evalRunning)
                 }
 
+                Picker("", selection: $resultsPane) {
+                    Text(L10n.string("eval.results")).tag(EvalResultsPane.results)
+                    Text(compareTabLabel).tag(EvalResultsPane.compare)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
                 ScrollView {
-                    if resultRunners.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L10n.string("eval.emptyResultsTitle")).font(.callout.weight(.medium))
-                            Text(L10n.string("eval.emptyResultsDescription"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                    if resultsPane == .compare {
+                        evalCompare
+                    } else {
+                        if resultRunners.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(L10n.string("eval.emptyResultsTitle")).font(.callout.weight(.medium))
+                                Text(L10n.string("eval.emptyResultsDescription"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading)], spacing: 8) {
+                            ForEach(resultRunners) { runner in
+                                resultCard(runner)
+                            }
                         }
                     }
-                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading)], spacing: 8) {
-                        ForEach(resultRunners) { runner in
-                            resultCard(runner)
-                        }
-                    }
-                    evalCompare
-                    if let judge = model.judgeResult {
+                    if resultsPane == .results, let judge = model.judgeResult {
                         if let error = judge.error {
                             Text(error).foregroundStyle(.red)
                         } else if let winner = judge.winnerRunnerId {
@@ -184,6 +197,11 @@ struct EvalView: View {
                 runnerModelId = runnerModels.first?.id ?? ""
             }
         }
+    }
+
+    private var compareTabLabel: String {
+        let title = L10n.string("eval.compare")
+        return model.evalCompareIds.isEmpty ? title : "\(title) \(model.evalCompareIds.count)"
     }
 
     private var resultRunners: [EvalRunner] {

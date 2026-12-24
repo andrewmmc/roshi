@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var proxyDraft = ProxyConfig()
     @State private var proxyError: String?
     @State private var proxySaved = false
+    @State private var proxySaving = false
     @State private var editingEnvironmentId: String?
     @State private var environmentName = ""
     @State private var environmentVariables: [EnvironmentVariable] = []
@@ -20,6 +21,10 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Text(L10n.string("settings.title"))
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
             Picker("", selection: $model.ui.settingsPage) {
                 Text(L10n.string("settings.general")).tag(SettingsPage.general)
                 Text(L10n.string("settings.proxy")).tag(SettingsPage.proxy)
@@ -98,19 +103,16 @@ struct SettingsView: View {
                 Text(L10n.string("settings.configurePreferences"))
                     .foregroundStyle(.secondary)
             }
-            Picker(L10n.string("settings.appearance"), selection: themeBinding) {
-                Text(L10n.string("settings.themeLight")).tag(ThemePreference.light)
-                Text(L10n.string("settings.darkMode")).tag(ThemePreference.dark)
-            }
+            Toggle(L10n.string("settings.darkMode"), isOn: darkModeBinding)
+            Text(L10n.string("settings.darkModeDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Picker(L10n.string("settings.language"), selection: languageBinding) {
                 ForEach(AppLanguage.allCases, id: \.self) { language in
                     Text(language.displayName).tag(language)
                 }
             }
             Text(L10n.string("settings.languageDescription"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(L10n.string("settings.darkModeDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Section {
@@ -163,7 +165,8 @@ struct SettingsView: View {
             } else if proxySaved {
                 Text(L10n.string("settings.proxySaved")).font(.caption).foregroundStyle(.secondary)
             }
-            Button(L10n.string("settings.saveProxySettings")) { saveProxy() }
+            Button(L10n.string(proxySaving ? "common.saving" : "settings.saveProxySettings")) { saveProxy() }
+                .disabled(proxySaving)
         }
         .formStyle(.grouped)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -182,6 +185,7 @@ struct SettingsView: View {
             proxyError = L10n.string("settings.invalidProxyUrl", ["name": "HTTPS_PROXY"])
             return
         }
+        proxySaving = true
         Task {
             do {
                 try await model.proxy.save(proxyDraft)
@@ -191,6 +195,7 @@ struct SettingsView: View {
             } catch {
                 proxyError = L10n.string("settings.proxySaveFailed")
             }
+            proxySaving = false
         }
     }
 
@@ -462,7 +467,21 @@ struct SettingsView: View {
                 }
             }
             Spacer()
-            if added {
+            if added, !provider.isBuiltIn {
+                Button {
+                    Task {
+                        try? await model.providers.removeModel(providerId: provider.id, modelId: item.id)
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .help(L10n.string("providers.removeModel"))
+                .accessibilityLabel(
+                    L10n.string(
+                        "models.removeModelNamed",
+                        ["name": item.displayName.isEmpty ? item.id : item.displayName])
+                )
+            } else if added {
                 Button(L10n.string("models.added")) {
                     Task {
                         try? await model.providers.removeModel(providerId: provider.id, modelId: item.id)
@@ -654,8 +673,10 @@ struct SettingsView: View {
         confirmReset = kind
     }
 
-    private var themeBinding: Binding<ThemePreference> {
-        Binding(get: { model.theme.theme }, set: { model.theme.setTheme($0) })
+    private var darkModeBinding: Binding<Bool> {
+        Binding(
+            get: { model.theme.theme == .dark },
+            set: { model.theme.setTheme($0 ? .dark : .light) })
     }
 
     private var languageBinding: Binding<AppLanguage> {
@@ -685,6 +706,7 @@ struct ProviderEditor: View {
     @State private var showAdvanced = false
     @State private var confirmProviderDelete = false
     @State private var revealApiKey = false
+    @State private var resettingProvider = false
     @FocusState private var apiKeyFocused: Bool
 
     var body: some View {
@@ -702,13 +724,15 @@ struct ProviderEditor: View {
             .onChange(of: type) { _, next in
                 providerProtocol = defaultProtocol(for: next, providerName: name)
             }
-            TextField(L10n.string("providers.baseUrl"), text: $baseUrl)
+            TextField(
+                L10n.string("providers.baseUrl"), text: $baseUrl, prompt: Text("https://api.openai.com/v1")
+            )
             HStack {
                 if revealApiKey {
-                    TextField(L10n.string("providers.apiKey"), text: $apiKey)
+                    TextField(L10n.string("providers.apiKey"), text: $apiKey, prompt: Text("sk-..."))
                         .focused($apiKeyFocused)
                 } else {
-                    SecureField(L10n.string("providers.apiKey"), text: $apiKey)
+                    SecureField(L10n.string("providers.apiKey"), text: $apiKey, prompt: Text("sk-..."))
                         .focused($apiKeyFocused)
                 }
                 Button(L10n.string(revealApiKey ? "common.hidePassword" : "common.showPassword")) {
@@ -724,7 +748,7 @@ struct ProviderEditor: View {
                     HStack {
                         TextField(
                             L10n.string("providers.modelId", ["index": String(index + 1)]),
-                            text: $modelDrafts[index].modelId)
+                            text: $modelDrafts[index].modelId, prompt: Text("model-id"))
                         TextField(L10n.string("providers.displayName"), text: $modelDrafts[index].displayName)
                         if modelDrafts.count > 1 {
                             Button(role: .destructive) {
@@ -777,15 +801,20 @@ struct ProviderEditor: View {
                 }
                 .disabled(provider.isBuiltIn)
                 if authType == .apiKeyHeader {
-                    TextField(L10n.string("providers.headerName"), text: $headerName)
+                    TextField(
+                        L10n.string("providers.headerName"), text: $headerName, prompt: Text("x-api-key"))
                 }
                 if providerProtocol != .openAIResponses {
-                    TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
+                    TextField(
+                        L10n.string("providers.chatEndpoint"), text: $chatEndpoint,
+                        prompt: Text("/chat/completions"))
                 }
                 if type == .openAICompatible,
                     providerProtocol == .openAIResponses || providerProtocol == .openAIChatCompletions
                 {
-                    TextField(L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint)
+                    TextField(
+                        L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint,
+                        prompt: Text("/responses"))
                 }
                 Text(L10n.string("providers.customHeaders")).font(.caption)
                 ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
@@ -825,7 +854,10 @@ struct ProviderEditor: View {
                     confirmProviderDelete = true
                 }
             } else if provider.isBuiltIn {
-                Button(L10n.string("providers.resetToDefault")) {
+                Button(
+                    L10n.string(resettingProvider ? "providers.resetting" : "providers.resetToDefault")
+                ) {
+                    resettingProvider = true
                     Task {
                         do {
                             try await model.providers.resetProvider(provider.id)
@@ -833,8 +865,10 @@ struct ProviderEditor: View {
                         } catch {
                             model.toasts.show(error.localizedDescription)
                         }
+                        resettingProvider = false
                     }
                 }
+                .disabled(resettingProvider)
             }
         }
         .onAppear {
@@ -936,12 +970,19 @@ struct EnvironmentEditor: View {
             TextField(L10n.string("common.name"), text: $name)
             ForEach(Array(variables.enumerated()), id: \.element.id) { index, variable in
                 HStack {
-                    TextField(L10n.string("environments.key"), text: $variables[index].key)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(minWidth: 160, maxWidth: .infinity)
-                    TextField(L10n.string("common.value"), text: $variables[index].value)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(minWidth: 160, maxWidth: .infinity)
+                    TextField(
+                        L10n.string("environments.key"), text: $variables[index].key,
+                        prompt: Text(L10n.string("common.name"))
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 160, maxWidth: .infinity)
+                    .accessibilityLabel(L10n.string("environments.variableKey"))
+                    TextField(
+                        L10n.string("common.value"), text: $variables[index].value,
+                        prompt: Text(L10n.string("common.value"))
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 160, maxWidth: .infinity)
                     Button(role: .destructive) {
                         onRemoveVariable(variable.id)
                     } label: {

@@ -6,6 +6,10 @@ private enum PendingMessageAction: Equatable {
     case delete(Int)
 }
 
+private enum ComposerSection: Hashable {
+    case messages, system, headers, parameters
+}
+
 struct ComposerView: View {
     @Bindable var model: AppModel
     @Bindable var composer: ComposerStore
@@ -14,6 +18,7 @@ struct ComposerView: View {
     @State private var urlInputIndex: Int?
     @State private var urlValue = ""
     @FocusState private var focusedMessageIndex: Int?
+    @State private var section: ComposerSection = .messages
 
     init(model: AppModel, composer: ComposerStore? = nil) {
         self.model = model
@@ -24,38 +29,77 @@ struct ComposerView: View {
         model.ui.mainView == .eval && model.evalRunning && composer === model.evalComposer
     }
 
+    private var systemTabLabel: String {
+        let title = L10n.string("request.systemPrompt")
+        return composer.snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? title : "\(title) •"
+    }
+
+    private var headersTabLabel: String {
+        let title = L10n.string("request.headers")
+        let hasCustom = composer.snapshot.customHeaders.contains {
+            !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return hasCustom ? "\(title) •" : title
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(
-                L10n.string(evalMode ? "eval.sharedSystemPrompt" : "request.optionalSystemPrompt"),
-                text: $composer.snapshot.systemPrompt, axis: .vertical
-            )
-            .lineLimit(2...4)
-            .textFieldStyle(.roundedBorder)
-            .disabled(composerLocked)
-            .accessibilityLabel(
-                L10n.string(evalMode ? "eval.evalSystemPromptAria" : "request.systemPrompt"))
+            Picker("", selection: $section) {
+                Text(L10n.string("request.messages")).tag(ComposerSection.messages)
+                Text(systemTabLabel).tag(ComposerSection.system)
+                Text(headersTabLabel).tag(ComposerSection.headers)
+                Text(L10n.string("request.parameters")).tag(ComposerSection.parameters)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(composer.messages.enumerated()), id: \.offset) { index, message in
-                            messageEditor(index: index, message: message)
-                                .id(messageScrollID(index))
+            Group {
+                switch section {
+                case .messages:
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(Array(composer.messages.enumerated()), id: \.offset) { index, message in
+                                    messageEditor(index: index, message: message)
+                                        .id(messageScrollID(index))
+                                }
+                                Button(L10n.string("request.addMessage")) {
+                                    composer.addAlternatingMessage()
+                                }
+                            }
+                            .disabled(composerLocked)
                         }
-                        Button(L10n.string("request.addMessage")) {
-                            composer.addAlternatingMessage()
+                        .onAppear { revealLatestMessage(proxy) }
+                        .onChange(of: composer.snapshot.scrollGeneration) { _, _ in
+                            revealLatestMessage(proxy)
                         }
-                        parameters
-                        if !evalMode { compatibilitySummary }
-                        headers
                     }
+                case .system:
+                    TextField(
+                        L10n.string(evalMode ? "eval.sharedSystemPrompt" : "request.optionalSystemPrompt"),
+                        text: $composer.snapshot.systemPrompt, axis: .vertical
+                    )
+                    .lineLimit(4...12)
+                    .textFieldStyle(.roundedBorder)
                     .disabled(composerLocked)
+                    .accessibilityLabel(
+                        L10n.string(evalMode ? "eval.evalSystemPromptAria" : "request.systemPrompt"))
+                    Spacer(minLength: 0)
+                case .headers:
+                    ScrollView { headers }
+                case .parameters:
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            parameters
+                            if !evalMode { compatibilitySummary }
+                        }
+                    }
                 }
-                .frame(minHeight: 180)
-                .onChange(of: composer.snapshot.scrollGeneration) { _, _ in
-                    revealLatestMessage(proxy)
-                }
+            }
+            .frame(minHeight: 180)
+            .onChange(of: composer.snapshot.scrollGeneration) { _, _ in
+                section = .messages
             }
 
             HStack {
