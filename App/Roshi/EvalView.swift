@@ -45,6 +45,10 @@ struct EvalView: View {
                             .disabled(model.evalRunners.isEmpty)
                     }
                     Spacer(minLength: 0)
+                    Button(L10n.string("eval.exportRunJson")) { model.exportCurrentEvalRun(csv: false) }
+                        .disabled(model.evalRunning || model.lastSavedEvalId == nil)
+                    Button(L10n.string("eval.exportMetricsCsv")) { model.exportCurrentEvalRun(csv: true) }
+                        .disabled(model.evalRunning || model.lastSavedEvalId == nil)
                 }
                 if let evalError = model.evalError {
                     Text(evalError).font(.caption).foregroundStyle(.red)
@@ -163,14 +167,21 @@ struct EvalView: View {
             if result?.status == .partial, let warning = result?.warning ?? result?.error {
                 Text(warning).font(.caption).foregroundStyle(.orange)
             }
-            Text(result?.content ?? "").lineLimit(8).textSelection(.enabled)
+            ScrollView {
+                Text(result?.content ?? "")
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 220)
             if let error = result?.error, result?.status != .partial {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
             HStack {
                 ForEach(1...5, id: \.self) { rating in
                     Button("\(rating)") {
-                        model.updateEvalResult(runner.id) { $0.rating = rating }
+                        model.updateEvalResult(runner.id) {
+                            $0.rating = $0.rating == rating ? nil : rating
+                        }
                     }
                     .buttonStyle(.bordered)
                     .tint(result?.rating == rating ? .accentColor : .secondary)
@@ -218,10 +229,16 @@ struct EvalView: View {
             }
             if let score = model.judgeResult?.scores[runner.id] {
                 Text(
-                    "\(L10n.string("eval.judge")) \(String(format: "%.1f", score.overall)) · \(score.rationale)"
+                    [
+                        "\(L10n.string("eval.scoreHelpful")) \(String(format: "%.1f", score.helpfulness))",
+                        "\(L10n.string("eval.scoreAccurate")) \(String(format: "%.1f", score.accuracy))",
+                        "\(L10n.string("eval.scoreClear")) \(String(format: "%.1f", score.clarity))",
+                        "\(L10n.string("eval.scoreOverall")) \(String(format: "%.1f", score.overall))",
+                    ].joined(separator: " · ")
                 )
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                Text(score.rationale).font(.caption2).foregroundStyle(.secondary)
             }
         }
         .padding(8)

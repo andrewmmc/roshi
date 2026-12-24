@@ -28,6 +28,20 @@ func mockSession() -> URLSession {
     return URLSession(configuration: config)
 }
 
+final class StallingURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "text/event-stream"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    }
+
+    override func stopLoading() {}
+}
+
 @Suite(.serialized) struct ClientTests {
     @Test func parsesSSE() {
         var parser = SSEParser()
@@ -70,6 +84,24 @@ func mockSession() -> URLSession {
             SendRequestOptions(provider: provider(), request: request(model: "gpt-4o", stream: true)))
         #expect(result.response.content == "hello")
         #expect(result.response.finishReason == "stop")
+    }
+
+    @Test func stalledStreamTimesOutWithoutFurtherBytes() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StallingURLProtocol.self]
+        let client = LLMClient(session: URLSession(configuration: config))
+        do {
+            _ = try await client.send(
+                SendRequestOptions(
+                    provider: provider(), request: request(model: "gpt-4o", stream: true), timeout: 5,
+                    streamIdleTimeout: 0.4))
+            Issue.record("expected the stalled stream to time out")
+        } catch let error as RequestError {
+            #expect(error.message == L10n.string("request.streamIdleTimeout"))
+            #expect(error.rawResponse["interrupted"]?.boolValue == true)
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
     }
 
     @Test func httpError() async {

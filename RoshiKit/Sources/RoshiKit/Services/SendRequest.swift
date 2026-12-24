@@ -114,7 +114,18 @@ public struct SendSession {
                     durationMs: error.durationMs, statusCode: error.status),
                 error: response.errorDetail ?? response.error)
         } catch {
-            response.error = toErrorMessage(error, fallback: error.localizedDescription)
+            if let classified = classifiedTransportError(error) {
+                response.error = classified.message
+                response.errorDetail = classified.detail
+                response.rawResponse = [
+                    "type": .string(
+                        classified.message == L10n.string("request.timedOut") ? "timeout" : "network_error"),
+                    "message": .string(error.localizedDescription),
+                ]
+            } else {
+                response.error = L10n.string("request.unexpectedError")
+                response.errorDetail = toErrorMessage(error, fallback: error.localizedDescription)
+            }
         }
         response.finish()
     }

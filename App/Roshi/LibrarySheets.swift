@@ -19,9 +19,48 @@ struct SaveRequestSheet: View {
                 Spacer()
                 Button(L10n.string("common.cancel")) { model.showSaveDialog = false }
                     .keyboardShortcut(.cancelAction)
-                Button(L10n.string("common.save")) { Task { await model.saveCurrentRequest() } }
-                    .keyboardShortcut(.defaultAction)
+                if let activeId = model.composer.snapshot.activeSavedRequestId,
+                    model.collections.savedRequests.contains(where: { $0.id == activeId && $0.isTemplate != true })
+                {
+                    Button(L10n.string("collections.saveAsNew")) {
+                        Task { await model.saveCurrentRequest(asNew: true) }
+                    }
                     .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(L10n.string("common.update")) { Task { await model.saveCurrentRequest() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } else {
+                    Button(L10n.string("common.save")) { Task { await model.saveCurrentRequest() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
+
+struct SaveEvalRunSheet: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.string("eval.saveDialogTitle")).font(.title2)
+            Text(L10n.string("eval.saveDialogDescription")).foregroundStyle(.secondary)
+            TextField(L10n.string("common.name"), text: $model.evalSaveName)
+            Picker(L10n.string("collections.folder"), selection: $model.evalSaveCollectionId) {
+                Text(L10n.string("collections.ungrouped")).tag(Optional<String>.none)
+                ForEach(model.evalRuns.collections) { collection in
+                    Text(collection.name).tag(Optional(collection.id))
+                }
+            }
+            HStack {
+                Spacer()
+                Button(L10n.string("common.cancel")) { model.showEvalSaveDialog = false }
+                    .keyboardShortcut(.cancelAction)
+                Button(L10n.string("common.save")) { Task { await model.saveFinishedEvalRun() } }
+                    .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)

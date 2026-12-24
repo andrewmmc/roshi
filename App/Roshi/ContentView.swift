@@ -49,6 +49,9 @@ struct ContentView: View {
         .sheet(isPresented: $model.showSaveDialog) {
             SaveRequestSheet(model: model)
         }
+        .sheet(isPresented: $model.showEvalSaveDialog) {
+            SaveEvalRunSheet(model: model)
+        }
         .sheet(isPresented: $model.environmentPreviewOpen) {
             EnvironmentPreviewSheet(model: model)
         }
@@ -149,12 +152,22 @@ struct ContentView: View {
                             Task { try? await model.providers.selectProvider(provider.id) }
                         }
                     }
+                    Divider()
+                    Button(L10n.string("request.addProvider")) {
+                        model.ui.setSettingsOpen(true, page: .providers)
+                    }
                 }
 
                 toolbarMenu(title: selectedModelName, accessibility: L10n.string("request.model"), width: 180) {
                     ForEach(model.providers.selectedProvider?.models ?? []) { item in
                         Button(item.displayName.isEmpty ? item.id : item.displayName) {
                             Task { try? await model.providers.selectModel(item.id) }
+                        }
+                    }
+                    if model.providers.selectedProvider != nil {
+                        Divider()
+                        Button(L10n.string("request.browseModels")) {
+                            model.ui.openModelMarket(providerId: model.providers.selectedProviderId)
                         }
                     }
                 }
@@ -166,6 +179,10 @@ struct ContentView: View {
                     Button("—") { model.environments.selectEnvironment(nil) }
                     ForEach(model.environments.environments) { environment in
                         Button(environment.name) { model.environments.selectEnvironment(environment.id) }
+                    }
+                    Divider()
+                    Button(L10n.string("environments.manage")) {
+                        model.ui.setSettingsOpen(true, page: .environments)
                     }
                 }
 
