@@ -65,12 +65,12 @@ extension AppModel {
                 PaletteCommand(
                     id: "new-tab", label: L10n.string("navigation.cmdNewTab"),
                     group: L10n.string("navigation.groupActions"), keywords: ["create", "request", "workspace"],
-                    shortcut: "⌘T", disabledReason: tabBusy ?? tabLimit
+                    shortcut: "⌘T", disabledReason: tabLimit ?? tabBusy
                 ) { self.addTab() },
                 PaletteCommand(
                     id: "duplicate-tab", label: L10n.string("navigation.cmdDuplicateTab"),
                     group: L10n.string("navigation.groupActions"), keywords: ["copy", "clone", "request"],
-                    shortcut: "⌘⇧D", disabledReason: tabBusy ?? tabLimit
+                    shortcut: "⌘⇧D", disabledReason: tabLimit ?? tabBusy
                 ) { self.duplicateTab() },
                 PaletteCommand(
                     id: "close-tab", label: L10n.string("navigation.cmdCloseTab"),

@@ -287,13 +287,19 @@ final class AppModel {
     }
 
     func addTab() {
-        if response.isLoading {
+        switch requestTabOpenBlock(tabCount: tabs.tabs.count, isLoading: response.isLoading) {
+        case .limit:
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
+            return
+        case .running:
             toasts.show(L10n.string("request.newTabWhileRunning"))
             return
+        case nil:
+            break
         }
         persistActiveTab()
         guard tabs.addTab(composer: .initial(), selection: currentSelection()) != nil else {
-            toasts.show(L10n.string("request.newTabWhileRunning"))
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
             return
         }
         composer.reset()
@@ -346,13 +352,19 @@ final class AppModel {
     }
 
     func duplicateTab() {
-        if response.isLoading {
-            toasts.show(L10n.string("request.switchTabWhileRunning"))
+        switch requestTabOpenBlock(tabCount: tabs.tabs.count, isLoading: response.isLoading) {
+        case .limit:
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
             return
+        case .running:
+            toasts.show(L10n.string("request.duplicateTabWhileRunning"))
+            return
+        case nil:
+            break
         }
         persistActiveTab()
         guard tabs.duplicateActive() != nil else {
-            toasts.show(L10n.string("navigation.cmdTabLimit", ["count": String(maxRequestTabs)]))
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
             return
         }
         if let tab = tabs.activeTab {

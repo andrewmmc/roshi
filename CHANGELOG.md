@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clearing or deleting a message with content asks for confirmation, a request keeps at least one message, and attachments can be added from a URL
 - A successful or partial reply continues the conversation, history restore adds a missing model back to its provider, new messages alternate roles, and file attachments are limited to the supported types and 5 MB
 - Restoring history or switching tabs no longer crashes when the composer message list shrinks
+- The chat pane shows the request that was sent, interrupted streams stay visible as a warning with the partial reply, and the eight-tab limit reports the tab cap
+- Environment variables can be removed, eval prompts stay locked while a run is in progress, and the model market lists custom providers, provider filters, and context badges
+- Request headers show the selected provider's authentication headers with secrets masked
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions
