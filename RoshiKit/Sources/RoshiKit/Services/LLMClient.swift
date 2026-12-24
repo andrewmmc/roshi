@@ -73,7 +73,7 @@ public struct LLMClient: Sendable {
         if let session {
             self.session = session
         } else {
-            self.session = URLSession(configuration: proxy.sessionConfiguration())
+            self.session = proxy.makeSession()
         }
     }
 
