@@ -8,6 +8,7 @@ private enum RawInspectorTab: String, CaseIterable {
 
 struct ResponseView: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
     @State private var rawTab: RawInspectorTab = .response
     @State private var headerTab: RawInspectorTab = .response
     @State private var followStream = true
@@ -15,27 +16,46 @@ struct ResponseView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Picker("", selection: $model.responseTab) {
-                        Text(L10n.string("response.chat")).tag(ResponseTab.chat)
-                        Text(L10n.string("response.body")).tag(ResponseTab.raw)
-                        Text(L10n.string("response.headers")).tag(ResponseTab.headers)
-                        Text(L10n.string("response.code")).tag(ResponseTab.code)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                HStack(alignment: .bottom, spacing: 8) {
+                    UnderlineTabs(
+                        selection: $model.responseTab,
+                        options: [
+                            (.chat, L10n.string("response.chat")),
+                            (.raw, L10n.string("response.body")),
+                            (.headers, L10n.string("response.headers")),
+                            (.code, L10n.string("response.code")),
+                        ],
+                        accessibilityLabel: L10n.string("response.chat")
+                    )
                     if let status = responseStatusLabel {
                         Text(status)
-                            .font(.caption.weight(.medium))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(.quaternary, in: Capsule())
+                            .background(RoshiTheme.muted(colorScheme), in: Capsule())
+                            .padding(.bottom, 4)
                     }
-                }
-                HStack {
-                    Spacer(minLength: 0)
-                    Button(L10n.string("common.copyToClipboard")) { model.copyActiveResponse() }
-                    Button(L10n.string("response.exportRequestResponse")) { model.exportCurrentRequest() }
+                    Button {
+                        model.copyActiveResponse()
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                    }
+                    .buttonStyle(RoshiGhostIconButtonStyle())
+                    .help(L10n.string("common.copyToClipboard"))
+                    .accessibilityLabel(L10n.string("common.copyToClipboard"))
+                    .padding(.bottom, 4)
+                    Button {
+                        model.exportCurrentRequest()
+                    } label: {
+                        Image(systemName: "square.and.arrow.down")
+                            .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                    }
+                    .buttonStyle(RoshiGhostIconButtonStyle())
+                    .help(L10n.string("response.exportRequestResponse"))
+                    .accessibilityLabel(L10n.string("response.exportRequestResponse"))
+                    .padding(.bottom, 4)
                 }
             }
 
@@ -52,10 +72,10 @@ struct ResponseView: View {
                             .lineLimit(8)
                     }
                 }
-                .foregroundStyle(.orange)
+                .foregroundStyle(RoshiTheme.warning(colorScheme))
             } else if let error = model.response.error {
-                Text(error).foregroundStyle(.red)
-                if let detail = model.response.errorDetail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                Text(error).foregroundStyle(RoshiTheme.destructive(colorScheme))
+                if let detail = model.response.errorDetail { Text(detail).font(.caption).roshiMuted() }
                 if let raw = model.response.rawResponse {
                     Text(raw.prettyPrinted())
                         .font(.system(.caption2, design: .monospaced))
@@ -70,7 +90,7 @@ struct ResponseView: View {
                         Text(warning).font(.caption)
                     }
                 }
-                .foregroundStyle(.orange)
+                .foregroundStyle(RoshiTheme.warning(colorScheme))
             }
 
             switch model.responseTab {
@@ -87,7 +107,7 @@ struct ResponseView: View {
             {
                 Text(responseMetrics)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .roshiMuted()
             }
         }
         .padding(12)
@@ -142,36 +162,38 @@ struct ResponseView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     if !transcript.systemPrompt.isEmpty {
-                        Text(L10n.string("request.system")).font(.caption).foregroundStyle(.secondary)
+                        Text(L10n.string("request.system")).font(.caption).roshiMuted()
                         plainMessage(transcript.systemPrompt)
                     }
                     ForEach(Array(transcript.messages.enumerated()), id: \.offset) { _, message in
                         HStack {
-                            Text(roleLabel(message.role)).font(.caption).foregroundStyle(.secondary)
+                            Text(roleLabel(message.role)).font(.caption).roshiMuted()
                             Spacer()
                             if message.role == .user, !message.content.isEmpty {
                                 Button(L10n.string("common.copyToClipboard")) { model.copyText(message.content) }
-                                    .buttonStyle(.borderless)
+                                    .buttonStyle(.plain)
                                     .font(.caption)
+                                    .roshiMuted()
                             }
                         }
                         if !message.content.isEmpty { plainMessage(message.content) }
                         if let attachments = message.attachments, !attachments.isEmpty {
                             ForEach(attachments) { attachment in
-                                Text(attachment.filename).font(.caption).foregroundStyle(.secondary)
+                                Text(attachment.filename).font(.caption).roshiMuted()
                             }
                         }
                     }
                     if !transcript.assistantContent.isEmpty {
                         HStack {
-                            Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
+                            Text(L10n.string("request.assistant")).font(.caption).roshiMuted()
                             Spacer()
                             if !model.response.isStreaming {
                                 Button(L10n.string("common.copyToClipboard")) {
                                     model.copyText(transcript.assistantContent)
                                 }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(.plain)
                                 .font(.caption)
+                                .roshiMuted()
                             }
                         }
                         if model.response.isStreaming {
@@ -196,6 +218,7 @@ struct ResponseView: View {
                         followStream = distance <= 48
                     })
             }
+            .roshiScroll()
             .onChange(of: transcript.assistantContent) { _, _ in
                 if model.response.isStreaming, followStream {
                     proxy.scrollTo("chat-bottom", anchor: .bottom)
@@ -235,17 +258,19 @@ struct ResponseView: View {
             message = L10n.string("onboarding.emptyWriteMessage")
         }
         return VStack(alignment: .leading, spacing: 8) {
-            Text(message).foregroundStyle(.secondary)
+            Text(message).roshiMuted()
             HStack {
                 if needsApiKey {
                     Button(L10n.string("onboarding.actionAddApiKey")) {
                         model.ui.openProviderSettings(providerId: provider?.id, focusApiKey: true)
                     }
+                    .buttonStyle(RoshiQuietButtonStyle())
                 }
                 if needsModel {
                     Button(L10n.string("onboarding.actionPickModel")) {
                         model.ui.openModelMarket(providerId: provider?.id)
                     }
+                    .buttonStyle(RoshiQuietButtonStyle())
                 }
             }
         }
@@ -257,7 +282,7 @@ struct ResponseView: View {
                 Circle().frame(width: 5, height: 5)
             }
         }
-        .foregroundStyle(.secondary)
+        .roshiMuted()
         .accessibilityLabel(L10n.string("response.streamingAria"))
     }
 
@@ -317,14 +342,18 @@ struct ResponseView: View {
                 .textSelection(.enabled)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+                .background(
+                    RoshiTheme.muted(colorScheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                )
         case .quote:
             HStack(alignment: .top, spacing: 8) {
-                RoundedRectangle(cornerRadius: 1).fill(.secondary).frame(width: 3)
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(RoshiTheme.mutedForeground(colorScheme))
+                    .frame(width: 3)
                 inlineContent(block.text)
             }
         case .rule:
-            Divider()
+            RoshiHairline()
         case .table:
             markdownTable(block.text)
         case .image(let url):
@@ -358,7 +387,7 @@ struct ResponseView: View {
                     case .success(let image):
                         image.resizable().scaledToFit().frame(maxHeight: 240)
                     case .failure:
-                        Text(alt.isEmpty ? url : alt).foregroundStyle(.secondary)
+                        Text(alt.isEmpty ? url : alt).roshiMuted()
                     case .empty:
                         ProgressView()
                     @unknown default:
@@ -367,7 +396,7 @@ struct ResponseView: View {
                 }
             }
             if !alt.isEmpty {
-                Text(alt).font(.caption).foregroundStyle(.secondary)
+                Text(alt).font(.caption).roshiMuted()
             }
         }
     }
@@ -416,15 +445,18 @@ struct ResponseView: View {
             url: model.response.requestUrl, headers: model.response.requestHeaders, body: model.response.rawRequest)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Picker("", selection: $rawTab) {
-                    Text(L10n.string("response.title")).tag(RawInspectorTab.response)
-                    Text(L10n.string("response.request")).tag(RawInspectorTab.request)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                UnderlineTabs(
+                    selection: $rawTab,
+                    options: [
+                        (.response, L10n.string("response.title")),
+                        (.request, L10n.string("response.request")),
+                    ],
+                    accessibilityLabel: L10n.string("response.title")
+                )
                 Spacer(minLength: 0)
                 if rawTab == .request {
                     Button("cURL") { model.copyText(curl ?? "") }
+                        .buttonStyle(RoshiQuietButtonStyle())
                         .disabled(curl == nil)
                         .help("cURL")
                 }
@@ -437,8 +469,10 @@ struct ResponseView: View {
                     model.export(
                         rawJSONExportFile(rawValue, type: type, providers: model.providers.providers))
                 }
+                .buttonStyle(RoshiQuietButtonStyle())
                 .disabled(activeJSON.isEmpty)
                 Button(L10n.string("common.copyToClipboard")) { model.copyText(activeJSON) }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .disabled(activeJSON.isEmpty)
             }
             if rawTab == .request, !safeURL.isEmpty {
@@ -448,6 +482,7 @@ struct ResponseView: View {
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
                     Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
+                        .buttonStyle(RoshiQuietButtonStyle())
                 }
             }
             if activeJSON.isEmpty {
@@ -459,11 +494,12 @@ struct ResponseView: View {
                                 rawTab == .request ? "response.request" : "response.title")
                         ])
                 )
-                .foregroundStyle(.secondary)
+                .roshiMuted()
             } else {
                 ScrollView {
                     JsonHighlightView(json: activeJSON)
                 }
+                .roshiScroll()
             }
         }
     }
@@ -477,12 +513,14 @@ struct ResponseView: View {
         let shownHeaders = headerTab == .request ? requestHeaders : responseHeaders
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Picker("", selection: $headerTab) {
-                    Text(L10n.string("response.title")).tag(RawInspectorTab.response)
-                    Text(L10n.string("response.request")).tag(RawInspectorTab.request)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                UnderlineTabs(
+                    selection: $headerTab,
+                    options: [
+                        (.response, L10n.string("response.title")),
+                        (.request, L10n.string("response.request")),
+                    ],
+                    accessibilityLabel: L10n.string("response.title")
+                )
                 Spacer(minLength: 0)
                 Button(L10n.string("response.exportHeaders")) {
                     model.export(
@@ -492,6 +530,7 @@ struct ResponseView: View {
                                 responseHeaders: model.response.responseHeaders),
                             providers: model.providers.providers))
                 }
+                .buttonStyle(RoshiQuietButtonStyle())
                 .disabled(
                     model.response.requestUrl == nil && model.response.requestHeaders == nil
                         && model.response.responseHeaders == nil)
@@ -502,23 +541,25 @@ struct ResponseView: View {
                         HStack(alignment: .firstTextBaseline) {
                             Text(safeURL).font(.caption).textSelection(.enabled)
                             Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
+                                .buttonStyle(RoshiQuietButtonStyle())
                         }
                     }
                     if shownHeaders.isEmpty {
-                        Text(L10n.string("response.noHeaders")).foregroundStyle(.secondary)
+                        Text(L10n.string("response.noHeaders")).roshiMuted()
                     } else {
                         HStack {
                             Text(L10n.string("common.name")).frame(minWidth: 120, alignment: .leading)
                             Text(L10n.string("common.value"))
                         }
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .roshiMuted()
                     }
                     ForEach(shownHeaders, id: \.key) { entry in
                         headerRow(entry)
                     }
                 }
             }
+            .roshiScroll()
         }
     }
 
@@ -526,7 +567,7 @@ struct ResponseView: View {
         HStack(alignment: .firstTextBaseline) {
             Text(entry.key)
                 .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .roshiMuted()
                 .frame(minWidth: 120, alignment: .leading)
                 .textSelection(.enabled)
             headerCopyButton(
@@ -550,7 +591,7 @@ struct ResponseView: View {
         } label: {
             Image(systemName: "doc.on.doc")
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .help(L10n.string("common.copyToClipboard"))
         .accessibilityLabel(label)
     }
@@ -612,19 +653,23 @@ struct ResponseView: View {
         let stream = model.codeStreamOverride ?? model.workspaceComposer.snapshot.stream
         return VStack(alignment: .leading) {
             HStack {
-                Picker("", selection: $model.codeLanguage) {
-                    Text("Python").tag(CodeLanguage.python)
-                    Text("Node.js").tag(CodeLanguage.node)
-                    Text("cURL").tag(CodeLanguage.curl)
-                }
-                .pickerStyle(.segmented)
+                UnderlineTabs(
+                    selection: $model.codeLanguage,
+                    options: [
+                        (.python, "Python"),
+                        (.node, "Node.js"),
+                        (.curl, "cURL"),
+                    ],
+                    accessibilityLabel: "Python"
+                )
                 Button(L10n.string(stream ? "response.streamMode" : "response.syncMode")) {
                     model.codeStreamOverride = !stream
                 }
+                .buttonStyle(RoshiQuietButtonStyle())
             }
             switch generation {
             case .unavailable(let message):
-                Text(message).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(message).roshiMuted().textSelection(.enabled)
             case .snippet(let snippet):
                 ScrollView {
                     Text(snippet)
@@ -632,9 +677,12 @@ struct ResponseView: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .roshiScroll()
                 HStack {
                     Button(L10n.string("common.copyToClipboard")) { model.copyText(snippet) }
+                        .buttonStyle(RoshiQuietButtonStyle())
                     Button(L10n.string("response.exportCodeSnippet")) { model.exportGeneratedCode() }
+                        .buttonStyle(RoshiQuietButtonStyle())
                 }
             }
         }

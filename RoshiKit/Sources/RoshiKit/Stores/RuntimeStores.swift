@@ -507,6 +507,7 @@ public final class UIStore {
 
     public func setSettingsOpen(_ open: Bool, page: SettingsPage? = nil) {
         settingsOpen = open
+        if open { commandPaletteOpen = false }
         if let page { settingsPage = page }
         if !open {
             settingsProviderId = nil
@@ -516,6 +517,7 @@ public final class UIStore {
 
     public func openProviderSettings(providerId: String? = nil, focusApiKey: Bool = false) {
         settingsOpen = true
+        commandPaletteOpen = false
         settingsPage = .providers
         settingsProviderId = providerId
         settingsProviderFocusApiKey = focusApiKey
@@ -523,11 +525,13 @@ public final class UIStore {
 
     public func openModelMarket(providerId: String? = nil) {
         settingsOpen = true
+        commandPaletteOpen = false
         settingsPage = .models
         settingsModelsProviderId = providerId
     }
 
     public func setCommandPaletteOpen(_ open: Bool) {
+        if open, settingsOpen { return }
         if open, !commandPaletteOpen { commandPaletteOpenCount += 1 }
         commandPaletteOpen = open
     }

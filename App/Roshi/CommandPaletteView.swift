@@ -14,75 +14,110 @@ struct PaletteCommand: Identifiable {
 
 struct CommandPaletteView: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
     @State private var selectedIndex = 0
     @FocusState private var searchFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField(L10n.string("navigation.searchCommands"), text: $query)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .padding(12)
-                .focused($searchFocused)
-                .onSubmit { runSelected() }
-                .onKeyPress(.downArrow) {
-                    move(1)
-                    return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    move(-1)
-                    return .handled
-                }
-            Divider()
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                TextField(L10n.string("navigation.searchCommands"), text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .focused($searchFocused)
+                    .onSubmit { runSelected() }
+                    .onKeyPress(.downArrow) {
+                        move(1)
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow) {
+                        move(-1)
+                        return .handled
+                    }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            RoshiHairline()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        if filtered.isEmpty {
+                        if visibleCommands.isEmpty {
                             Text(L10n.string("navigation.noCommands"))
-                                .foregroundStyle(.secondary)
-                                .padding(12)
+                                .font(.system(size: 13))
+                                .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 28)
                         }
-                        ForEach(Array(filtered.enumerated()), id: \.element.id) { index, command in
-                            Button {
-                                run(command)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(command.label)
-                                        if let reason = command.disabledReason {
-                                            Text(reason).font(.caption).foregroundStyle(.secondary)
-                                        } else {
-                                            Text(command.group).font(.caption).foregroundStyle(.secondary)
+                        ForEach(commandGroups, id: \.label) { group in
+                            Text(group.label)
+                                .font(.system(size: 11, weight: .medium))
+                                .tracking(0.4)
+                                .textCase(.uppercase)
+                                .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                                .padding(.horizontal, 12)
+                                .padding(.top, 8)
+                                .padding(.bottom, 2)
+                            ForEach(group.items, id: \.command.id) { item in
+                                Button {
+                                    run(item.command)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.command.label)
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(RoshiTheme.foreground(colorScheme))
+                                            if let reason = item.command.disabledReason {
+                                                Text(reason)
+                                                    .font(.system(size: 11))
+                                                    .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                                            }
+                                        }
+                                        Spacer(minLength: 8)
+                                        if let shortcut = item.command.shortcut {
+                                            RoshiShortcutKeys(shortcut: shortcut)
                                         }
                                     }
-                                    Spacer()
-                                    if let shortcut = command.shortcut {
-                                        Text(shortcut).font(.caption).foregroundStyle(.secondary)
-                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .frame(minHeight: 36)
+                                    .background(
+                                        item.index == effectiveIndex
+                                            ? RoshiTheme.sidebarAccent(colorScheme) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    )
+                                    .padding(.horizontal, 4)
+                                    .opacity(item.command.disabledReason == nil ? 1 : 0.5)
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(index == effectiveIndex ? Color.accentColor.opacity(0.15) : Color.clear)
+                                .buttonStyle(.plain)
+                                .disabled(item.command.disabledReason != nil)
+                                .id(item.command.id)
                             }
-                            .buttonStyle(.plain)
-                            .disabled(command.disabledReason != nil)
-                            .id(command.id)
                         }
                     }
+                    .padding(.vertical, 4)
                 }
+                .scrollIndicators(.never)
                 .onChange(of: effectiveIndex) { _, index in
-                    if filtered.indices.contains(index) {
-                        proxy.scrollTo(filtered[index].id, anchor: .center)
+                    if visibleCommands.indices.contains(index) {
+                        proxy.scrollTo(visibleCommands[index].id, anchor: .center)
                     }
                 }
             }
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 512, height: 420)
+        .roshiCanvas()
+        .background(RoshiHideScrollers())
         .onAppear {
             query = ""
             selectedIndex = 0
             searchFocused = true
+        }
+        .onExitCommand {
+            model.ui.setCommandPaletteOpen(false)
         }
         .onChange(of: query) { _, _ in selectedIndex = firstEnabledIndex }
     }
@@ -97,23 +132,46 @@ struct CommandPaletteView: View {
         }
     }
 
+    /// Keep keyboard order aligned with the grouped list the original palette shows.
+    private var visibleCommands: [PaletteCommand] {
+        commandGroups.flatMap { $0.items.map(\.command) }
+    }
+
+    private var commandGroups: [(label: String, items: [(index: Int, command: PaletteCommand)])] {
+        var order: [String] = []
+        var grouped: [String: [PaletteCommand]] = [:]
+        for command in filtered {
+            if grouped[command.group] == nil { order.append(command.group) }
+            grouped[command.group, default: []].append(command)
+        }
+        var index = 0
+        return order.map { label in
+            let items = (grouped[label] ?? []).map { command -> (index: Int, command: PaletteCommand) in
+                let current = index
+                index += 1
+                return (current, command)
+            }
+            return (label, items)
+        }
+    }
+
     private var firstEnabledIndex: Int {
-        filtered.firstIndex { $0.disabledReason == nil } ?? 0
+        visibleCommands.firstIndex { $0.disabledReason == nil } ?? 0
     }
 
     private var effectiveIndex: Int {
-        guard !filtered.isEmpty else { return 0 }
-        let clamped = min(selectedIndex, filtered.count - 1)
-        if filtered[clamped].disabledReason != nil { return firstEnabledIndex }
+        guard !visibleCommands.isEmpty else { return 0 }
+        let clamped = min(selectedIndex, visibleCommands.count - 1)
+        if visibleCommands[clamped].disabledReason != nil { return firstEnabledIndex }
         return clamped
     }
 
     private func move(_ delta: Int) {
-        guard !filtered.isEmpty else { return }
+        guard !visibleCommands.isEmpty else { return }
         var index = effectiveIndex
-        for _ in 0..<filtered.count {
-            index = (index + delta + filtered.count) % filtered.count
-            if filtered[index].disabledReason == nil {
+        for _ in 0..<visibleCommands.count {
+            index = (index + delta + visibleCommands.count) % visibleCommands.count
+            if visibleCommands[index].disabledReason == nil {
                 selectedIndex = index
                 return
             }
@@ -121,8 +179,8 @@ struct CommandPaletteView: View {
     }
 
     private func runSelected() {
-        guard filtered.indices.contains(effectiveIndex) else { return }
-        run(filtered[effectiveIndex])
+        guard visibleCommands.indices.contains(effectiveIndex) else { return }
+        run(visibleCommands[effectiveIndex])
     }
 
     private func run(_ command: PaletteCommand) {
@@ -134,10 +192,12 @@ struct CommandPaletteView: View {
 
 struct ShortcutsDialog: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("navigation.keyboardShortcuts")).font(.title2)
+        VStack(alignment: .leading, spacing: 16) {
+            Text(L10n.string("navigation.keyboardShortcuts"))
+                .font(.system(size: 15, weight: .medium))
             shortcutSection(
                 L10n.string("navigation.shortcutRequests"),
                 [
@@ -178,21 +238,28 @@ struct ShortcutsDialog: View {
             HStack {
                 Spacer()
                 Button(L10n.string("common.close")) { model.ui.shortcutsOpen = false }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 420)
+        .padding(16)
+        .frame(width: 384)
+        .roshiCanvas()
     }
 
     private func shortcutSection(_ title: String, _ rows: [(String, String)]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .tracking(0.4)
+                .textCase(.uppercase)
+                .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
             ForEach(rows, id: \.1) { keys, description in
                 HStack {
                     Text(L10n.string(description))
+                        .font(.system(size: 12))
                     Spacer()
-                    Text(keys).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+                    RoshiShortcutKeys(shortcut: keys)
                 }
             }
         }
@@ -201,27 +268,89 @@ struct ShortcutsDialog: View {
 
 struct AboutDialog: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("about.title")).font(.title2)
-            Text(L10n.string("about.tagline")).foregroundStyle(.secondary)
-            Text(versionLine).font(.caption).foregroundStyle(.secondary)
-            Text("© 2026 Andrew Mok").font(.caption).foregroundStyle(.secondary)
-            Link(L10n.string("about.website"), destination: URL(string: "https://roshi.mmc.dev")!)
-            Link(L10n.string("about.privacyPolicy"), destination: URL(string: "https://roshi.mmc.dev/privacy")!)
-            Button(L10n.string("about.gettingStarted")) {
-                model.ui.checklistOpen = true
-                model.ui.aboutOpen = false
+        VStack(alignment: .leading, spacing: 16) {
+            Text(L10n.string("about.title"))
+                .font(.system(size: 15, weight: .medium))
+            VStack(spacing: 12) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(spacing: 2) {
+                    Text(L10n.string("about.appName"))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(versionLine)
+                        .font(.system(size: 11))
+                        .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                }
             }
+            .frame(maxWidth: .infinity)
+            RoshiHairline()
+            Text(L10n.string("about.tagline"))
+                .font(.system(size: 13))
+                .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+            RoshiHairline()
+            VStack(alignment: .leading, spacing: 8) {
+                aboutAction(L10n.string("about.gettingStarted"), icon: "paperplane") {
+                    model.ui.checklistOpen = true
+                    model.ui.aboutOpen = false
+                }
+                aboutLink(
+                    L10n.string("about.website"), url: URL(string: "https://roshi.mmc.dev")!)
+                aboutLink(
+                    L10n.string("about.privacyPolicy"),
+                    url: URL(string: "https://roshi.mmc.dev/privacy")!)
+            }
+            Text("© 2026 Andrew Mok")
+                .font(.system(size: 11))
+                .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
             HStack {
                 Spacer()
                 Button(L10n.string("common.close")) { model.ui.aboutOpen = false }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 380)
+        .padding(16)
+        .frame(width: 384)
+        .roshiCanvas()
+    }
+
+    private func aboutAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            aboutRow(title, icon: icon)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func aboutLink(_ title: String, url: URL) -> some View {
+        Button {
+            NSWorkspace.shared.open(url)
+        } label: {
+            aboutRow(title, icon: "arrow.up.right")
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func aboutRow(_ title: String, icon: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                .frame(width: 14)
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundStyle(RoshiTheme.foreground(colorScheme))
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
     }
 
     private var versionLine: String {

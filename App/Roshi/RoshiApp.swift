@@ -10,6 +10,7 @@ struct RoshiApp: App {
             ContentView(model: model)
                 .frame(minWidth: 1120, minHeight: 640)
                 .preferredColorScheme(colorScheme)
+                .roshiCanvas()
                 .id(model.language.language)
                 .task { await model.bootstrap() }
         }
@@ -62,13 +63,15 @@ struct RoshiApp: App {
                 Button(L10n.string("navigation.cmdCopyResponse")) { model.copyActiveResponse() }
                     .keyboardShortcut("c", modifiers: .option)
             }
+            CommandGroup(replacing: .appSettings) {
+                Button(L10n.string("settings.title")) { model.ui.setSettingsOpen(true, page: .general) }
+                    .keyboardShortcut(",", modifiers: [.command, .shift])
+            }
             CommandGroup(after: .toolbar) {
                 Button(L10n.string("navigation.shortcutCommandPalette")) { model.ui.setCommandPaletteOpen(true) }
                     .keyboardShortcut("k", modifiers: .command)
                 Button(L10n.string("navigation.cmdToggleTheme")) { model.toggleTheme() }
                     .keyboardShortcut("t", modifiers: .option)
-                Button(L10n.string("settings.title")) { model.ui.setSettingsOpen(true, page: .general) }
-                    .keyboardShortcut(",", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .help) {
                 Button(L10n.string("navigation.keyboardShortcuts")) { model.ui.shortcutsOpen = true }
@@ -77,16 +80,13 @@ struct RoshiApp: App {
             }
         }
 
-        Settings {
-            SettingsView(model: model)
-                .frame(minWidth: 900, idealWidth: 1040, minHeight: 560, idealHeight: 640)
-        }
     }
 
     private var colorScheme: ColorScheme? {
-        switch model.theme.theme {
-        case .system, .light: .light
-        case .dark: .dark
-        }
+        roshiColorScheme(for: model.theme.theme)
     }
+}
+
+func roshiColorScheme(for theme: ThemePreference) -> ColorScheme {
+    theme == .dark ? .dark : .light
 }

@@ -6,23 +6,35 @@ private enum PendingMessageAction: Equatable {
     case delete(Int)
 }
 
-private enum ComposerSection: Hashable {
+enum ComposerSection: Hashable {
     case messages, system, headers, parameters
 }
 
 struct ComposerView: View {
     @Bindable var model: AppModel
     @Bindable var composer: ComposerStore
+    var showsSectionTabs = true
+    var externalSection: Binding<ComposerSection>?
     @State private var pendingMessageAction: PendingMessageAction?
     @State private var confirmMessageAction = false
     @State private var urlInputIndex: Int?
     @State private var urlValue = ""
     @FocusState private var focusedMessageIndex: Int?
     @State private var section: ComposerSection = .messages
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
-    init(model: AppModel, composer: ComposerStore? = nil) {
+    init(
+        model: AppModel, composer: ComposerStore? = nil, showsSectionTabs: Bool = true,
+        externalSection: Binding<ComposerSection>? = nil
+    ) {
         self.model = model
         self.composer = composer ?? model.composer
+        self.showsSectionTabs = showsSectionTabs
+        self.externalSection = externalSection
+    }
+
+    private var sectionBinding: Binding<ComposerSection> {
+        externalSection ?? $section
     }
 
     private var composerLocked: Bool {
@@ -45,17 +57,21 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("", selection: $section) {
-                Text(L10n.string("request.messages")).tag(ComposerSection.messages)
-                Text(systemTabLabel).tag(ComposerSection.system)
-                Text(headersTabLabel).tag(ComposerSection.headers)
-                Text(L10n.string("request.parameters")).tag(ComposerSection.parameters)
+            if showsSectionTabs {
+                UnderlineTabs(
+                    selection: sectionBinding,
+                    options: [
+                        (.messages, L10n.string("request.messages")),
+                        (.system, systemTabLabel),
+                        (.headers, headersTabLabel),
+                        (.parameters, L10n.string("request.parameters")),
+                    ],
+                    accessibilityLabel: L10n.string("request.messages")
+                )
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
 
             Group {
-                switch section {
+                switch sectionBinding.wrappedValue {
                 case .messages:
                     ScrollViewReader { proxy in
                         ScrollView {
@@ -64,12 +80,16 @@ struct ComposerView: View {
                                     messageEditor(index: index, message: message)
                                         .id(messageScrollID(index))
                                 }
-                                Button(L10n.string("request.addMessage")) {
+                                Button {
                                     composer.addAlternatingMessage()
+                                } label: {
+                                    Label(L10n.string("request.addMessage"), systemImage: "plus")
                                 }
+                                .buttonStyle(RoshiQuietButtonStyle())
                             }
                             .disabled(composerLocked)
                         }
+                        .roshiScroll()
                         .onAppear { revealLatestMessage(proxy) }
                         .onChange(of: composer.snapshot.scrollGeneration) { _, _ in
                             revealLatestMessage(proxy)
@@ -81,13 +101,15 @@ struct ComposerView: View {
                         text: $composer.snapshot.systemPrompt, axis: .vertical
                     )
                     .lineLimit(4...12)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .padding(8)
+                    .roshiField()
                     .disabled(composerLocked)
                     .accessibilityLabel(
                         L10n.string(evalMode ? "eval.evalSystemPromptAria" : "request.systemPrompt"))
                     Spacer(minLength: 0)
                 case .headers:
-                    ScrollView { headers }
+                    ScrollView { headers }.roshiScroll()
                 case .parameters:
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
@@ -95,15 +117,17 @@ struct ComposerView: View {
                             if !evalMode { compatibilitySummary }
                         }
                     }
+                    .roshiScroll()
                 }
             }
-            .frame(minHeight: 180)
+            .frame(minHeight: 80, maxHeight: .infinity)
             .onChange(of: composer.snapshot.scrollGeneration) { _, _ in
-                section = .messages
+                sectionBinding.wrappedValue = .messages
             }
 
             HStack {
                 Toggle(L10n.string("request.stream"), isOn: streamBinding)
+                    .toggleStyle(RoshiCheckboxToggleStyle())
                     .disabled(composerLocked || !supportsStreaming)
                     .help(
                         !supportsStreaming
@@ -111,138 +135,116 @@ struct ComposerView: View {
                 if tokenEstimate > 0 {
                     Text(L10n.string("request.tokenEstimate", ["count": formatCount(tokenEstimate)]))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .roshiMuted()
                         .help(
                             L10n.string(
                                 "request.tokenEstimateDetail",
                                 ["count": L10n.formatNumber(Double(tokenEstimate))]))
                 }
                 Spacer()
-                if model.ui.mainView == .eval {
-                    if model.evalRunning || model.evalJudging {
-                        Button(L10n.string("eval.stopAll")) { model.cancelEval() }
-                    }
-                    Button(L10n.string("eval.runEval")) { model.runEval() }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(model.evalRunning || model.evalJudging || model.evalRunners.isEmpty)
-                        .help(model.evalRunners.isEmpty ? L10n.string("eval.addRunnerHint") : "")
-                } else {
-                    if model.response.isLoading {
-                        Button(L10n.string("request.stop")) { model.cancelSend() }
-                    }
-                    Button(L10n.string("request.send")) { model.send() }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(model.response.isLoading || model.sendDisabledReason != nil)
-                        .help(model.sendDisabledReason ?? L10n.string("request.send"))
+                if model.ui.mainView != .eval {
                     Button(L10n.string("request.compareAcrossModels")) { model.comparePromptAcrossModels() }
+                        .buttonStyle(RoshiQuietButtonStyle())
                         .disabled(model.response.isLoading)
                     if let reason = model.sendDisabledReason, !model.response.isLoading {
-                        Text(reason).font(.caption).foregroundStyle(.secondary)
+                        Text(reason).font(.caption).roshiMuted()
                     }
                 }
             }
         }
         .padding(12)
-        .confirmationDialog(messageActionTitle, isPresented: $confirmMessageAction, titleVisibility: .visible) {
-            Button(messageActionConfirmLabel, role: .destructive) {
-                let pending = pendingMessageAction
-                pendingMessageAction = nil
-                performMessageAction(pending)
-            }
-            Button(L10n.string("common.cancel"), role: .cancel) { pendingMessageAction = nil }
-        } message: {
-            Text(messageActionDescription)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
     }
 
     private func messageEditor(index: Int, message: NormalizedMessage) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Picker("", selection: roleBinding(index)) {
-                    Text(L10n.string("request.user")).tag(MessageRole.user)
-                    Text(L10n.string("request.assistant")).tag(MessageRole.assistant)
-                    if message.role == .system {
-                        Text(L10n.string("request.system")).tag(MessageRole.system)
+        HStack(alignment: .top, spacing: 8) {
+            RoshiSelect(
+                selection: roleBinding(index),
+                options: roleOptions(message.role),
+                accessibilityLabel: roleLabel(message.role)
+            )
+            .frame(width: 108)
+            .disabled(composerLocked)
+            VStack(alignment: .leading, spacing: 4) {
+                TextEditor(text: contentBinding(index))
+                    .font(.system(size: 12, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 52)
+                    .focused($focusedMessageIndex, equals: index)
+                    .overlay(alignment: .topLeading) {
+                        if message.content.isEmpty {
+                            Text(L10n.string("request.messagePlaceholder", ["role": roleLabel(message.role)]))
+                                .font(.system(size: 12, design: .monospaced))
+                                .roshiMuted()
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 8)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .padding(6)
+                    .roshiField()
+                    .disabled(composerLocked)
+                    .focusable(!composerLocked)
+                    .accessibilityLabel(
+                        L10n.string(
+                            "request.messageAria",
+                            ["role": roleLabel(message.role), "index": String(index + 1)]))
+                if let attachments = message.attachments, !attachments.isEmpty {
+                    ForEach(attachments) { attachment in
+                        HStack {
+                            Text(attachment.filename).font(.caption)
+                            Button(L10n.string("request.removeAttachment", ["name": attachment.filename])) {
+                                composer.removeAttachment(messageIndex: index, attachmentId: attachment.id)
+                            }
+                            .buttonStyle(RoshiQuietButtonStyle())
+                        }
                     }
                 }
-                .frame(width: 140)
-                .disabled(composerLocked)
-                Spacer()
-                Button {
-                    model.attachFile(to: index)
-                } label: {
-                    Image(systemName: "paperclip")
+                if urlInputIndex == index {
+                    HStack {
+                        TextField("https://example.com/image.png", text: $urlValue)
+                            .roshiInput()
+                            .onSubmit { submitURL(index) }
+                        Button(L10n.string("common.add")) { submitURL(index) }
+                            .buttonStyle(RoshiQuietButtonStyle())
+                            .disabled(urlValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button(L10n.string("common.cancel")) {
+                            urlInputIndex = nil
+                            urlValue = ""
+                        }
+                        .buttonStyle(RoshiQuietButtonStyle())
+                    }
                 }
-                .disabled(composerLocked || message.role == .assistant)
-                .help(
-                    message.role == .assistant
-                        ? L10n.string("request.assistantAttachmentsOmitted") : L10n.string("request.attachFile"))
+            }
+            RoshiIconMenu(
+                systemName: "ellipsis",
+                accessibilityLabel: L10n.string("request.messageOptions"),
+                bordered: false
+            ) {
+                Button(L10n.string("request.attachFile")) { model.attachFile(to: index) }
+                    .disabled(composerLocked || message.role == .assistant)
                 Button(L10n.string("request.attachUrl")) {
                     urlInputIndex = index
                     urlValue = ""
                 }
                 .disabled(composerLocked || message.role == .assistant)
+                RoshiMenuSeparator()
                 Button(L10n.string("request.clearMessage")) {
-                    pendingMessageAction = .clear(index)
-                    confirmMessageAction = true
+                    presentMessageAction(.clear(index))
                 }
                 .disabled(
                     composerLocked
                         || (message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             && !message.hasAttachments)
                 )
-                Button(role: .destructive) {
+                Button(L10n.string("request.deleteMessage"), role: .destructive) {
                     requestDeleteMessage(index, message)
-                } label: {
-                    Image(systemName: "trash")
                 }
                 .disabled(composerLocked || composer.messages.count <= 1)
-                .help(L10n.string("request.deleteMessage"))
-                .accessibilityLabel(L10n.string("request.deleteMessage"))
             }
-            TextEditor(text: contentBinding(index))
-                .font(.body)
-                .frame(minHeight: 72)
-                .focused($focusedMessageIndex, equals: index)
-                .overlay(alignment: .topLeading) {
-                    if message.content.isEmpty {
-                        Text(L10n.string("request.messagePlaceholder", ["role": roleLabel(message.role)]))
-                            .foregroundStyle(.tertiary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 8)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-                .disabled(composerLocked)
-                .focusable(!composerLocked)
-                .accessibilityLabel(
-                    L10n.string(
-                        "request.messageAria",
-                        ["role": roleLabel(message.role), "index": String(index + 1)]))
-            if let attachments = message.attachments, !attachments.isEmpty {
-                ForEach(attachments) { attachment in
-                    HStack {
-                        Text(attachment.filename).font(.caption)
-                        Button(L10n.string("request.removeAttachment", ["name": attachment.filename])) {
-                            composer.removeAttachment(messageIndex: index, attachmentId: attachment.id)
-                        }
-                    }
-                }
-            }
-            if urlInputIndex == index {
-                HStack {
-                    TextField("https://example.com/image.png", text: $urlValue)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { submitURL(index) }
-                    Button(L10n.string("common.add")) { submitURL(index) }
-                        .disabled(urlValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button(L10n.string("common.cancel")) {
-                        urlInputIndex = nil
-                        urlValue = ""
-                    }
-                }
-            }
+            .disabled(composerLocked)
+            .help(L10n.string("request.messageOptions"))
         }
     }
 
@@ -273,11 +275,30 @@ struct ComposerView: View {
         guard composer.messages.count > 1 else { return }
         let hasContent = !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if hasContent || message.hasAttachments {
-            pendingMessageAction = .delete(index)
-            confirmMessageAction = true
+            presentMessageAction(.delete(index))
         } else {
             composer.removeMessage(at: index)
         }
+    }
+
+    private func presentMessageAction(_ action: PendingMessageAction) {
+        pendingMessageAction = action
+        confirmMessageAction = true
+        model.windowConfirm = WindowConfirm(
+            title: messageActionTitle,
+            message: messageActionDescription,
+            confirmTitle: messageActionConfirmLabel,
+            onConfirm: {
+                let pending = pendingMessageAction
+                pendingMessageAction = nil
+                confirmMessageAction = false
+                performMessageAction(pending)
+            },
+            onCancel: {
+                pendingMessageAction = nil
+                confirmMessageAction = false
+            }
+        )
     }
 
     private func performMessageAction(_ pending: PendingMessageAction?) {
@@ -325,7 +346,7 @@ struct ComposerView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Text(L10n.string("request.paramsIntro"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
                 .fixedSize(horizontal: false, vertical: true)
             sectionHeader("request.sampling")
             if showsParam(capabilities?.params.temperature, capabilities: capabilities) {
@@ -342,6 +363,7 @@ struct ComposerView: View {
                                 composer.snapshot.temperature = min(
                                     range.upperBound, max(range.lowerBound, preset.value))
                             }
+                            .buttonStyle(RoshiQuietButtonStyle())
                             .help(L10n.string(preset.title))
                             .disabled(composerLocked)
                         }
@@ -357,8 +379,10 @@ struct ComposerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Toggle(L10n.string("request.topK"), isOn: enabledBinding(.topK))
+                            .toggleStyle(RoshiCheckboxToggleStyle())
                             .disabled(!topKEditable(capabilities?.params.topK))
                         TextField("", value: $composer.snapshot.topK, format: .number)
+                            .roshiInput()
                             .frame(width: 80)
                             .help(L10n.string("request.paramInfoTopK"))
                             .disabled(
@@ -374,7 +398,7 @@ struct ComposerView: View {
                     if !topKEditable(capabilities?.params.topK) {
                         Text(disabledReason(capabilities?.params.topK))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .roshiMuted()
                     }
                 }
             }
@@ -395,8 +419,10 @@ struct ComposerView: View {
             let maxTokensEditable = maxTokensSupported(capabilities)
             HStack {
                 Toggle(L10n.string("request.maxTokens"), isOn: enabledBinding(.maxTokens))
+                    .toggleStyle(RoshiCheckboxToggleStyle())
                     .disabled(!maxTokensEditable)
                 TextField("", value: $composer.snapshot.maxTokens, format: .number)
+                    .roshiInput()
                     .frame(width: 80)
                     .disabled(!maxTokensEditable || !composer.snapshot.paramEnabled.maxTokens)
                     .help(maxTokensHelp(editable: maxTokensEditable))
@@ -406,13 +432,13 @@ struct ComposerView: View {
                 if let output = capabilities?.tokenLimits?.output {
                     Text(L10n.string("request.modelLimit", ["count": String(output)]))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .roshiMuted()
                 }
             }
             if !maxTokensEditable {
                 Text(L10n.string("request.maxTokensUnsupported"))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .roshiMuted()
             }
             if !evalMode {
                 sectionHeader("request.advanced")
@@ -439,9 +465,9 @@ struct ComposerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.string("request.modelNotes"))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .roshiMuted()
                     ForEach(quirks, id: \.self) { quirk in
-                        Text("· \(L10n.string(quirk))").font(.caption).foregroundStyle(.secondary)
+                        Text("· \(L10n.string(quirk))").font(.caption).roshiMuted()
                     }
                 }
             }
@@ -452,6 +478,7 @@ struct ComposerView: View {
                         capabilities: model.providers.selectedCapabilities,
                         resetReasoning: model.ui.mainView != .eval)
                 }
+                .buttonStyle(RoshiQuietButtonStyle())
             }
         }
         .font(.callout)
@@ -462,50 +489,55 @@ struct ComposerView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Text(L10n.string("request.modelCompatibility"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
             LazyVGrid(
                 columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], alignment: .leading
             ) {
                 ForEach(items, id: \.labelKey) { item in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(L10n.string(item.labelKey)).font(.caption2).foregroundStyle(.secondary)
+                        Text(L10n.string(item.labelKey)).font(.caption2).roshiMuted()
                         Text(item.valueKey.map { L10n.string($0) } ?? item.value ?? L10n.string("common.unknown"))
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(item.supported ? Color.primary : Color.orange)
+                            .foregroundStyle(
+                                item.supported
+                                    ? RoshiTheme.foreground(colorScheme) : RoshiTheme.warning(colorScheme)
+                            )
                             .lineLimit(1)
                     }
                 }
             }
         }
         .padding(8)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .roshiField()
     }
 
     private var headers: some View {
         VStack(alignment: .leading) {
             Text(L10n.string(evalMode ? "eval.customHeadersLabel" : "request.headers"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
             if !evalMode, !providerHeaders.isEmpty {
-                Text(L10n.string("request.fromProvider")).font(.caption2).foregroundStyle(.secondary)
+                Text(L10n.string("request.fromProvider")).font(.caption2).roshiMuted()
                 ForEach(providerHeaders, id: \.key) { header in
                     HStack {
                         TextField(
                             L10n.string("request.customHeaderName"), text: .constant(header.key),
                             prompt: Text(L10n.string("request.headerName"))
                         )
+                        .roshiInput()
                         .disabled(true)
                         TextField(
                             L10n.string("request.customHeaderValue"), text: .constant(header.value),
                             prompt: Text(L10n.string("request.headerValue"))
                         )
+                        .roshiInput()
                         .disabled(true)
                         Image(systemName: "lock")
-                            .foregroundStyle(.secondary)
+                            .roshiMuted()
                             .help(L10n.string("request.fromProvider"))
                     }
                 }
-                Text(L10n.string("request.customLabel")).font(.caption2).foregroundStyle(.secondary)
+                Text(L10n.string("request.customLabel")).font(.caption2).roshiMuted()
             }
             ForEach(Array(composer.snapshot.customHeaders.enumerated()), id: \.element.id) { index, _ in
                 HStack {
@@ -513,11 +545,13 @@ struct ComposerView: View {
                         L10n.string("request.customHeaderName"), text: headerKey(index),
                         prompt: Text(L10n.string("request.headerName"))
                     )
+                    .roshiInput()
                     .disabled(composerLocked)
                     TextField(
                         L10n.string("request.customHeaderValue"), text: headerValue(index),
                         prompt: Text(L10n.string("request.headerValue"))
                     )
+                    .roshiInput()
                     .disabled(composerLocked)
                     Button(role: .destructive) {
                         composer.snapshot.customHeaders.remove(at: index)
@@ -532,6 +566,7 @@ struct ComposerView: View {
             Button(L10n.string(evalMode ? "eval.addHeader" : "request.addHeader")) {
                 composer.snapshot.customHeaders.append(HeaderEntry())
             }
+            .buttonStyle(RoshiQuietButtonStyle())
             .disabled(composerLocked)
         }
     }
@@ -576,7 +611,7 @@ struct ComposerView: View {
     private func sectionHeader(_ key: String) -> some View {
         Text(L10n.string(key))
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .roshiMuted()
     }
 
     private func paramRow(
@@ -589,13 +624,15 @@ struct ComposerView: View {
         return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Toggle(L10n.string(key), isOn: enabledBinding(enabled))
+                    .toggleStyle(RoshiCheckboxToggleStyle())
                     .disabled(!paramEditable(support))
                     .help(L10n.string(info))
-                Slider(value: value, in: range)
+                RoshiSlider(value: value, range: range, accessibilityLabel: L10n.string(key))
                     .disabled(!editable)
                     .help(hint)
                 TextField("", value: value, format: .number.precision(.fractionLength(2)))
-                    .frame(width: 56)
+                    .roshiInput()
+                    .frame(width: 64)
                     .disabled(!editable)
                     .help(hint)
                     .onChange(of: value.wrappedValue) { _, next in
@@ -606,7 +643,7 @@ struct ComposerView: View {
             if !paramEditable(support) {
                 Text(disabledReason(support))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .roshiMuted()
             }
         }
     }
@@ -629,7 +666,7 @@ struct ComposerView: View {
                             ? "request.defaultThinkingLevelNote" : "request.defaultAdaptiveThinkingNote")
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
             } else {
                 Toggle(
                     L10n.string("request.thinking"),
@@ -649,6 +686,7 @@ struct ComposerView: View {
                             composer.snapshot.thinkingEnabled = enabled
                         })
                 )
+                .toggleStyle(RoshiCheckboxToggleStyle())
                 .disabled(!supportsThinking)
                 .help(
                     supportsThinking
@@ -660,8 +698,9 @@ struct ComposerView: View {
                             L10n.string("request.budgetTokens"),
                             value: $composer.snapshot.thinkingBudgetTokens, format: .number
                         )
+                        .roshiInput()
                         .help(L10n.string("request.paramInfoBudgetTokens"))
-                        .frame(width: 80)
+                        .frame(width: 88)
                         .onChange(of: composer.snapshot.thinkingBudgetTokens) { _, value in
                             let maxBudget = thinkingBudgetMax(budget: budget)
                             let clamped = min(maxBudget, max(budget.min, value))
@@ -672,7 +711,7 @@ struct ComposerView: View {
                 if adaptiveOnly, composer.snapshot.thinkingEnabled, !usesDefaultAdaptive, !usesDefaultLevel {
                     Text(L10n.string("request.adaptiveThinkingNote"))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .roshiMuted()
                 }
             }
         }
@@ -701,12 +740,26 @@ struct ComposerView: View {
         _ key: String, selection: Binding<String>, support: LevelSupport, info: String
     ) -> some View {
         let value = support.levels.contains(selection.wrappedValue) ? selection.wrappedValue : support.defaultLevel
-        return Picker(L10n.string(key), selection: Binding(get: { value }, set: { selection.wrappedValue = $0 })) {
-            ForEach(support.levels, id: \.self) { level in
-                Text(levelLabel(level)).tag(level)
-            }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.string(key)).font(.system(size: 12, weight: .medium))
+            RoshiSelect(
+                selection: Binding(get: { value }, set: { selection.wrappedValue = $0 }),
+                options: support.levels.map { ($0, levelLabel($0)) },
+                accessibilityLabel: L10n.string(key)
+            )
         }
         .help(L10n.string(info))
+    }
+
+    private func roleOptions(_ role: MessageRole) -> [(MessageRole, String)] {
+        var options: [(MessageRole, String)] = [
+            (.user, L10n.string("request.user")),
+            (.assistant, L10n.string("request.assistant")),
+        ]
+        if role == .system {
+            options.append((.system, L10n.string("request.system")))
+        }
+        return options
     }
 
     private func levelLabel(_ level: String) -> String {

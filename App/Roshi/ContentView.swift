@@ -5,8 +5,12 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var model: AppModel
     @SwiftUI.Environment(\.scenePhase) private var scenePhase
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
     @FocusState private var focusedTabID: String?
     @State private var tabStripKeyboard = TabStripKeyboardScope()
+    @StateObject private var menus = RoshiMenuPresenter()
+
+    private var themeScheme: ColorScheme { roshiColorScheme(for: model.theme.theme) }
 
     var body: some View {
         Group {
@@ -16,7 +20,7 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     ProgressView()
                     Text(L10n.string("navigation.restoringWorkspace"))
-                        .foregroundStyle(.secondary)
+                        .roshiMuted()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityElement(children: .combine)
@@ -26,11 +30,37 @@ struct ContentView: View {
         .overlay(alignment: .bottom) {
             ToastBanner(store: model.toasts)
         }
-        .onExitCommand { model.cancelActiveWork() }
+        .overlay {
+            if overlayPresented {
+                presentedOverlays
+            }
+        }
+        .overlay {
+            RoshiMenuHost(menus: menus)
+        }
+        .environmentObject(menus)
+        .onChange(of: overlayPresented) { _, presented in
+            if presented { menus.close() }
+        }
+        .onExitCommand {
+            if menus.isOpen {
+                menus.close()
+                return
+            }
+            if dismissPresentedOverlay() { return }
+            model.cancelActiveWork()
+        }
         .id(model.language.language)
         .onChange(of: model.composer.snapshot) { _, _ in model.schedulePersist() }
         .task { claimCloseTabShortcut() }
         .background(QuestionMarkShortcut(model: model))
+        .roshiCanvas()
+        .background(RoshiWindowChrome(scheme: themeScheme))
+        .toolbarBackground(RoshiTheme.background(themeScheme), for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
+        .onAppear { applyRoshiWindowChrome(themeScheme) }
+        .background(RoshiHideScrollers())
+        .onChange(of: model.theme.theme) { _, _ in applyRoshiWindowChrome(themeScheme) }
         .onChange(of: model.providers.selectedProviderId) { _, _ in model.schedulePersist() }
         .onChange(of: model.providers.selectedModelId) { _, _ in model.schedulePersist() }
         .onChange(of: model.environments.selectedEnvironmentId) { _, _ in
@@ -43,78 +73,190 @@ struct ContentView: View {
     }
 
     private var workspace: some View {
-        NavigationSplitView {
-            SidebarView(model: model)
-        } detail: {
+        // A flush row keeps the original edge-to-edge sidebar. NavigationSplitView
+        // insets that column as a rounded card, and HSplitView ignores the original width.
+        HStack(spacing: 0) {
+            if !model.ui.sidebarCollapsed {
+                SidebarView(model: model)
+                    .frame(width: 280)
+                RoshiHairline(axis: .vertical)
+            }
             VStack(spacing: 0) {
                 toolbar
-                Divider()
+                RoshiHairline()
                 requestBanner
-                if model.compatibilityPreviewWarnings.isEmpty {
+                if model.ui.mainView != .eval, model.compatibilityPreviewWarnings.isEmpty {
                     FirstRunChecklist(model: model)
                 }
                 if model.ui.mainView == .eval {
                     EvalView(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    HSplitView {
+                    RoshiSplitView(defaultFraction: 0.40, minTop: 220, minBottom: 180) {
                         ComposerView(model: model)
-                            .frame(minWidth: 280)
+                    } bottom: {
                         ResponseView(model: model)
-                            .frame(minWidth: 280)
                     }
                 }
             }
+            .frame(minWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .sheet(isPresented: $model.ui.settingsOpen) {
-            SettingsView(model: model)
-                .frame(minWidth: 900, idealWidth: 1040, minHeight: 560, idealHeight: 640)
-        }
-        .sheet(isPresented: $model.ui.commandPaletteOpen) {
-            CommandPaletteView(model: model)
-        }
-        .sheet(isPresented: $model.ui.shortcutsOpen) {
-            ShortcutsDialog(model: model)
-        }
-        .sheet(isPresented: $model.ui.aboutOpen) {
-            AboutDialog(model: model)
-        }
-        .sheet(isPresented: $model.historyFiltersOpen) {
-            HistoryFiltersSheet(model: model)
-        }
-        .sheet(isPresented: $model.showSaveDialog) {
-            SaveRequestSheet(model: model)
-        }
-        .sheet(isPresented: $model.showEvalSaveDialog) {
-            SaveEvalRunSheet(model: model)
-        }
-        .sheet(isPresented: $model.environmentPreviewOpen) {
-            EnvironmentPreviewSheet(model: model)
-        }
-        .alert(model.namePrompt.map { L10n.string($0.titleKey) } ?? "", isPresented: namePromptPresented) {
-            TextField(
-                model.namePrompt.map { L10n.string($0.placeholderKey) } ?? L10n.string("common.name"),
-                text: $model.nameDraft)
-            Button(L10n.string("common.cancel"), role: .cancel) { model.namePrompt = nil }
-            Button(model.namePrompt.map { L10n.string($0.submitKey) } ?? L10n.string("common.save")) {
-                // Alert dismissal clears `namePrompt` before a deferred task runs, so capture both values now.
-                guard let prompt = model.namePrompt else { return }
-                let name = model.nameDraft
-                Task { await model.applyNamePrompt(prompt, name: name) }
+    }
+
+    private var overlayPresented: Bool {
+        model.ui.settingsOpen || model.ui.commandPaletteOpen || model.ui.shortcutsOpen || model.ui.aboutOpen
+            || model.historyFiltersOpen || model.showSaveDialog || model.showEvalSaveDialog
+            || model.environmentPreviewOpen || model.namePrompt != nil || model.discardAction != nil
+            || model.windowConfirm != nil
+    }
+
+    @ViewBuilder
+    private var presentedOverlays: some View {
+        ZStack {
+            if model.ui.settingsOpen {
+                SettingsView(model: model)
+            }
+            if model.historyFiltersOpen {
+                RoshiSideSheet(width: 320, onDismiss: { model.historyFiltersOpen = false }) {
+                    HistoryFiltersSheet(model: model)
+                }
+            }
+            if model.environmentPreviewOpen {
+                RoshiSideSheet(width: 448, onDismiss: { model.environmentPreviewOpen = false }) {
+                    EnvironmentPreviewSheet(model: model)
+                }
+            }
+            if model.showSaveDialog {
+                RoshiDialogScrim(onDismiss: { model.showSaveDialog = false }, width: 384) {
+                    SaveRequestSheet(model: model)
+                }
+            }
+            if model.showEvalSaveDialog {
+                RoshiDialogScrim(onDismiss: { model.showEvalSaveDialog = false }, width: 384) {
+                    SaveEvalRunSheet(model: model)
+                }
+            }
+            if model.ui.shortcutsOpen {
+                RoshiDialogScrim(onDismiss: { model.ui.shortcutsOpen = false }, width: 384) {
+                    ShortcutsDialog(model: model)
+                }
+            }
+            if model.ui.aboutOpen {
+                RoshiDialogScrim(onDismiss: { model.ui.aboutOpen = false }, width: 384) {
+                    AboutDialog(model: model)
+                }
+            }
+            if model.ui.commandPaletteOpen {
+                GeometryReader { geo in
+                    RoshiDialogScrim(
+                        onDismiss: { model.ui.setCommandPaletteOpen(false) },
+                        width: 512,
+                        alignment: .top,
+                        topPadding: geo.size.height * 0.15
+                    ) {
+                        CommandPaletteView(model: model)
+                    }
+                }
+            }
+            if model.namePrompt != nil || model.discardAction != nil || model.windowConfirm != nil {
+                dialogOverlay
             }
         }
-        .alert(
-            model.discardTitle,
-            isPresented: Binding(
-                get: { model.discardAction != nil },
-                set: { if !$0 { model.discardAction = nil } }
-            )
-        ) {
-            Button(L10n.string("common.cancel"), role: .cancel) { model.discardAction = nil }
-            Button(L10n.string("common.discard"), role: .destructive) { model.confirmDiscard() }
-        } message: {
-            Text(model.discardDescription)
+    }
+
+    @discardableResult
+    private func dismissPresentedOverlay() -> Bool {
+        if dismissPresentedDialog() { return true }
+        if model.ui.commandPaletteOpen {
+            model.ui.setCommandPaletteOpen(false)
+            return true
         }
+        if model.ui.shortcutsOpen {
+            model.ui.shortcutsOpen = false
+            return true
+        }
+        if model.ui.aboutOpen {
+            model.ui.aboutOpen = false
+            return true
+        }
+        if model.showSaveDialog {
+            model.showSaveDialog = false
+            return true
+        }
+        if model.showEvalSaveDialog {
+            model.showEvalSaveDialog = false
+            return true
+        }
+        if model.historyFiltersOpen {
+            model.historyFiltersOpen = false
+            return true
+        }
+        if model.environmentPreviewOpen {
+            model.environmentPreviewOpen = false
+            return true
+        }
+        if model.ui.settingsOpen {
+            // Settings owns the close path so unsaved environment edits can prompt first.
+            NotificationCenter.default.post(name: .roshiCloseSettings, object: nil)
+            return true
+        }
+        return false
+    }
+
+    @ViewBuilder
+    private var dialogOverlay: some View {
+        if model.namePrompt != nil {
+            RoshiDialogScrim(onDismiss: { model.namePrompt = nil }) {
+                RoshiNamePromptDialog(model: model)
+            }
+        } else if model.discardAction != nil {
+            RoshiDialogScrim(onDismiss: { model.discardAction = nil }) {
+                RoshiConfirmDialog(
+                    title: model.discardTitle,
+                    message: model.discardDescription,
+                    confirmTitle: L10n.string("common.discard"),
+                    onCancel: { model.discardAction = nil },
+                    onConfirm: { model.confirmDiscard() }
+                )
+            }
+        } else if let confirm = model.windowConfirm {
+            RoshiDialogScrim(onDismiss: { dismissWindowConfirm() }) {
+                RoshiConfirmDialog(
+                    title: confirm.title,
+                    message: confirm.message,
+                    confirmTitle: confirm.confirmTitle,
+                    onCancel: { dismissWindowConfirm() },
+                    onConfirm: {
+                        let action = confirm.onConfirm
+                        model.windowConfirm = nil
+                        action()
+                    }
+                )
+            }
+        }
+    }
+
+    @discardableResult
+    private func dismissPresentedDialog() -> Bool {
+        if model.namePrompt != nil {
+            model.namePrompt = nil
+            return true
+        }
+        if model.discardAction != nil {
+            model.discardAction = nil
+            return true
+        }
+        if model.windowConfirm != nil {
+            dismissWindowConfirm()
+            return true
+        }
+        return false
+    }
+
+    private func dismissWindowConfirm() {
+        let cancel = model.windowConfirm?.onCancel
+        model.windowConfirm = nil
+        cancel?()
     }
 
     private var environmentPreviewHasMissingVariables: Bool {
@@ -126,78 +268,73 @@ struct ContentView: View {
     }
 
     private var toolbar: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
+            if model.ui.mainView != .eval, model.tabs.tabs.count > 1 {
+                requestTabStrip
+            }
             HStack(spacing: 8) {
-                Picker("", selection: $model.ui.mainView) {
-                    Text(L10n.string("navigation.request")).tag(MainView.request)
-                        .help(L10n.string("navigation.requestViewDescription"))
-                    Text(L10n.string("navigation.eval")).tag(MainView.eval)
-                        .help(L10n.string("navigation.evalViewDescription"))
+                Button {
+                    model.ui.sidebarCollapsed.toggle()
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 136)
+                .buttonStyle(RoshiGhostIconButtonStyle())
+                .help(
+                    L10n.string(
+                        model.ui.sidebarCollapsed ? "navigation.openSidebar" : "navigation.collapseSidebar")
+                )
+                .accessibilityLabel(
+                    L10n.string(
+                        model.ui.sidebarCollapsed ? "navigation.openSidebar" : "navigation.collapseSidebar")
+                )
+                PillToggle(
+                    selection: $model.ui.mainView,
+                    options: [
+                        (.request, L10n.string("navigation.request")),
+                        (.eval, L10n.string("navigation.eval")),
+                    ],
+                    accessibilityLabel: L10n.string("navigation.request")
+                )
                 .help(
                     model.ui.mainView == .eval
                         ? L10n.string("navigation.evalViewDescription")
                         : L10n.string("navigation.requestViewDescription"))
 
-                if model.ui.mainView != .eval, model.tabs.tabs.count > 1 {
-                    requestTabStrip
-                } else {
-                    Spacer(minLength: 0)
-                }
-
-                Button(
-                    L10n.string(
-                        model.ui.mainView == .eval ? "eval.saveCurrentRun" : "collections.saveCurrentRequest")
-                ) {
-                    if model.ui.mainView == .eval { model.beginSaveEvalRun() } else { model.beginSaveRequest() }
-                }
-                .disabled(model.ui.mainView == .eval ? !model.canSaveCurrentEvalRun : !model.canSaveCurrentRequest)
-                .layoutPriority(1)
-                Button {
-                    model.ui.settingsOpen = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel(L10n.string("settings.title"))
-                .help(L10n.string("settings.title"))
-                .layoutPriority(1)
-            }
-
-            HStack(spacing: 8) {
-                toolbarMenu(
-                    title: selectedProviderName, accessibility: L10n.string("request.selectProvider"),
-                    help: L10n.string("request.selectProvider"), width: 120
-                ) {
-                    ForEach(sortProvidersByName(model.providers.providers)) { provider in
-                        Button(provider.name) {
-                            Task { try? await model.providers.selectProvider(provider.id) }
+                if model.ui.mainView != .eval {
+                    toolbarMenu(
+                        title: selectedProviderName, accessibility: L10n.string("request.selectProvider"),
+                        help: L10n.string("request.selectProvider"), width: 120
+                    ) {
+                        ForEach(sortProvidersByName(model.providers.providers)) { provider in
+                            Button(provider.name) {
+                                Task { try? await model.providers.selectProvider(provider.id) }
+                            }
+                        }
+                        RoshiMenuSeparator()
+                        Button(L10n.string("request.addProvider")) {
+                            model.ui.setSettingsOpen(true, page: .providers)
                         }
                     }
-                    Divider()
-                    Button(L10n.string("request.addProvider")) {
-                        model.ui.setSettingsOpen(true, page: .providers)
-                    }
-                }
 
-                toolbarMenu(
-                    title: selectedModelName, accessibility: L10n.string("request.selectModel"), width: 180
-                ) {
-                    let models = model.providers.selectedProvider?.models ?? []
-                    if models.isEmpty {
-                        Text(L10n.string("request.noModelsAvailable"))
-                    }
-                    ForEach(models) { item in
-                        Button(item.displayName.isEmpty ? item.id : item.displayName) {
-                            Task { try? await model.providers.selectModel(item.id) }
+                    toolbarMenu(
+                        title: selectedModelName, accessibility: L10n.string("request.selectModel"), width: 180
+                    ) {
+                        let models = model.providers.selectedProvider?.models ?? []
+                        if models.isEmpty {
+                            Text(L10n.string("request.noModelsAvailable"))
                         }
-                    }
-                    if model.providers.selectedProvider != nil {
-                        Divider()
-                        Button(L10n.string("request.browseModels")) {
-                            model.ui.openModelMarket(providerId: model.providers.selectedProviderId)
+                        ForEach(models) { item in
+                            Button(item.displayName.isEmpty ? item.id : item.displayName) {
+                                Task { try? await model.providers.selectModel(item.id) }
+                            }
+                        }
+                        if model.providers.selectedProvider != nil {
+                            RoshiMenuSeparator()
+                            Button(L10n.string("request.browseModels")) {
+                                model.ui.openModelMarket(providerId: model.providers.selectedProviderId)
+                            }
                         }
                     }
                 }
@@ -214,7 +351,7 @@ struct ContentView: View {
                     ForEach(model.environments.environments) { environment in
                         Button(environment.name) { model.environments.selectEnvironment(environment.id) }
                     }
-                    Divider()
+                    RoshiMenuSeparator()
                     Button(L10n.string("environments.manage")) {
                         model.ui.setSettingsOpen(true, page: .environments)
                     }
@@ -224,17 +361,77 @@ struct ContentView: View {
                     model.environmentPreviewOpen = true
                 } label: {
                     Image(systemName: "eye")
-                        .foregroundStyle(environmentPreviewHasMissingVariables ? Color.orange : Color.primary)
+                        .foregroundStyle(
+                            environmentPreviewHasMissingVariables
+                                ? RoshiTheme.warning(colorScheme) : RoshiTheme.mutedForeground(colorScheme))
                 }
+                .buttonStyle(RoshiGhostIconButtonStyle())
                 .help(L10n.string("environments.previewTooltip"))
                 .accessibilityLabel(L10n.string("environments.previewTooltip"))
 
                 draftStatusLabel
                 Spacer(minLength: 0)
+                Button(
+                    L10n.string(
+                        model.ui.mainView == .eval ? "eval.saveCurrentRun" : "collections.saveCurrentRequest")
+                ) {
+                    if model.ui.mainView == .eval { model.beginSaveEvalRun() } else { model.beginSaveRequest() }
+                }
+                .buttonStyle(RoshiQuietButtonStyle())
+                .disabled(model.ui.mainView == .eval ? !model.canSaveCurrentEvalRun : !model.canSaveCurrentRequest)
+                .layoutPriority(1)
+                if model.ui.mainView == .eval {
+                    if model.evalRunning || model.evalJudging {
+                        Button(L10n.string("eval.stopAll")) { model.cancelEval() }
+                            .buttonStyle(RoshiQuietButtonStyle())
+                    }
+                    Button {
+                        model.runEval()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.fill")
+                            Text(L10n.string("eval.runEval"))
+                            RoshiShortcutKeys(shortcut: "⌘↵", onPrimary: true)
+                        }
+                    }
+                    .buttonStyle(RoshiPrimaryButtonStyle())
+                    .disabled(model.evalRunning || model.evalJudging || model.evalRunners.isEmpty)
+                    .help(model.evalRunners.isEmpty ? L10n.string("eval.addRunnerHint") : "")
+                    .layoutPriority(1)
+                } else {
+                    if model.response.isLoading {
+                        Button(L10n.string("request.stop")) { model.cancelSend() }
+                            .buttonStyle(RoshiQuietButtonStyle())
+                    }
+                    Button {
+                        model.send()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "paperplane.fill")
+                            Text(L10n.string("request.send"))
+                            RoshiShortcutKeys(shortcut: "⌘↵", onPrimary: true)
+                        }
+                    }
+                    .buttonStyle(RoshiPrimaryButtonStyle())
+                    .disabled(model.response.isLoading || model.sendDisabledReason != nil)
+                    .help(model.sendDisabledReason ?? L10n.string("request.send"))
+                    .layoutPriority(1)
+                }
+                Button {
+                    model.ui.setSettingsOpen(true, page: .general)
+                } label: {
+                    Image(systemName: "gearshape")
+                        .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                }
+                .buttonStyle(RoshiGhostIconButtonStyle())
+                .accessibilityLabel(L10n.string("settings.title"))
+                .help(L10n.string("settings.title"))
+                .layoutPriority(1)
             }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .background(RoshiTheme.background(colorScheme))
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 8)
     }
 
     @ViewBuilder
@@ -247,11 +444,11 @@ struct ContentView: View {
                     Text(warning).font(.caption)
                 }
             }
-            .foregroundStyle(.orange)
+            .foregroundStyle(RoshiTheme.warning(colorScheme))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            Divider()
+            RoshiHairline()
         }
     }
 
@@ -267,7 +464,10 @@ struct ContentView: View {
             }()
             Text(L10n.string(key))
                 .font(.caption)
-                .foregroundStyle(model.draftStatus == .failed ? Color.red : Color.secondary)
+                .foregroundStyle(
+                    model.draftStatus == .failed
+                        ? RoshiTheme.destructive(colorScheme) : RoshiTheme.mutedForeground(colorScheme)
+                )
                 .help(
                     L10n.string(
                         model.draftStatus == .failed ? "request.draftErrorTitle" : "request.draftSavedTitle"))
@@ -286,7 +486,7 @@ struct ContentView: View {
     private var requestTabStrip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
+                HStack(spacing: 0) {
                     ForEach(model.tabs.tabs) { tab in
                         let label = tabLabel(tab)
                         let isActive = tab.id == model.tabs.activeTabId
@@ -301,8 +501,16 @@ struct ContentView: View {
                                     model.preserveTabKeyboardFocus = false
                                 }
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isActive ? .accentColor : .secondary)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12, weight: isActive ? .medium : .regular))
+                            .foregroundStyle(
+                                isActive
+                                    ? RoshiTheme.foreground(colorScheme)
+                                    : RoshiTheme.mutedForeground(colorScheme)
+                            )
+                            .lineLimit(1)
+                            .padding(.leading, 12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .focusable(isActive)
                             .focused($focusedTabID, equals: tab.id)
                             .accessibilityAddTraits(isActive ? .isSelected : [])
@@ -310,10 +518,20 @@ struct ContentView: View {
                                 model.requestCloseTab(tab.id)
                             } label: {
                                 Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                                    .frame(width: 22, height: 22)
                             }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.plain)
                             .accessibilityLabel(L10n.string("navigation.closeTabNamed", ["label": label]))
                             .help(L10n.string("navigation.closeTabNamed", ["label": label]))
+                        }
+                        .frame(maxWidth: 160, minHeight: 32)
+                        .background(isActive ? RoshiTheme.background(colorScheme) : RoshiTheme.sidebar(colorScheme))
+                        .overlay(alignment: .trailing) {
+                            Rectangle()
+                                .fill(RoshiTheme.border(colorScheme))
+                                .frame(width: 1)
                         }
                         .id(tab.id)
                         .contextMenu {
@@ -324,9 +542,20 @@ struct ContentView: View {
                         model.addTab()
                     } label: {
                         Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+                            .frame(width: 32, height: 32)
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(L10n.string("navigation.newTab"))
                     .help(L10n.string("navigation.newTab"))
+                    Spacer(minLength: 0)
+                }
+                .background(RoshiTheme.sidebar(colorScheme))
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(RoshiTheme.border(colorScheme))
+                        .frame(height: 1)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -391,23 +620,11 @@ struct ContentView: View {
 
     private func toolbarMenu<Content: View>(
         title: String, accessibility: String, help: String? = nil, width: CGFloat,
-        @ViewBuilder content: () -> Content
+        @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        Menu(content: content) {
-            Text(title)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(width: width, alignment: .leading)
-        }
-        .menuStyle(.borderlessButton)
-        .frame(width: width + 6)
-        .clipped()
-        .accessibilityLabel(accessibility)
-        .help(help ?? title)
-    }
-
-    private var namePromptPresented: Binding<Bool> {
-        Binding(get: { model.namePrompt != nil }, set: { if !$0 { model.namePrompt = nil } })
+        RoshiMenuSelect(title: title, accessibilityLabel: accessibility, expands: false, content: content)
+            .frame(width: width, alignment: .leading)
+            .help(help ?? title)
     }
 
     /// File > Close owns Command-W by default, which would close the window instead of the request tab.
@@ -519,14 +736,21 @@ private struct TabListKeyMonitor: NSViewRepresentable {
 
 struct ToastBanner: View {
     var store: ToastStore
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack {
             ForEach(store.toasts) { toast in
                 Text(toast.message)
-                    .padding(.horizontal, 12)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(RoshiTheme.background(colorScheme))
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(
+                        RoshiTheme.foreground(colorScheme),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .shadow(color: Color.black.opacity(0.16), radius: 12, y: 4)
                     .task(id: toast.id) {
                         try? await Task.sleep(for: .seconds(toast.duration))
                         store.remove(toast.id)

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FirstRunChecklist: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let setupIncomplete = isFirstRunSetupIncomplete(model.providers.providers)
@@ -10,8 +11,8 @@ struct FirstRunChecklist: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.string("onboarding.title")).font(.headline)
-                        Text(L10n.string("onboarding.subtitle")).font(.callout).foregroundStyle(.secondary)
+                        Text(L10n.string("onboarding.title")).font(.system(size: 13, weight: .medium))
+                        Text(L10n.string("onboarding.subtitle")).font(.system(size: 13)).roshiMuted()
                     }
                     Spacer()
                     if model.ui.checklistOpen && !setupIncomplete {
@@ -52,18 +53,21 @@ struct FirstRunChecklist: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            Divider()
+            RoshiHairline()
         }
     }
 
     private func step(done: Bool, label: String, action: String, perform: @escaping () -> Void) -> some View {
         HStack {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(done ? .green : .secondary)
-            Text(label).strikethrough(done).foregroundStyle(done ? .secondary : .primary)
+                .foregroundStyle(done ? RoshiTheme.success(colorScheme) : RoshiTheme.mutedForeground(colorScheme))
+            Text(label)
+                .strikethrough(done)
+                .foregroundStyle(done ? RoshiTheme.mutedForeground(colorScheme) : RoshiTheme.foreground(colorScheme))
             Spacer()
             if !done {
                 Button(action, action: perform)
+                    .buttonStyle(RoshiQuietButtonStyle())
             }
         }
     }
