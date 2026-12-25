@@ -661,9 +661,15 @@ struct HistoryFiltersSheet: View {
                     Text(modelId).tag(modelId)
                 }
             }
-            Picker(L10n.string("history.filterByStatusCode"), selection: $model.historyFilters.statusCodeClass) {
-                ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
-                    Text(httpStatusFilterLabel(value)).tag(value)
+            HStack {
+                Text(L10n.string("history.filterByStatusCode"))
+                Spacer()
+                Menu {
+                    ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
+                        Button(httpStatusMenuLabel(value)) { model.historyFilters.statusCodeClass = value }
+                    }
+                } label: {
+                    Text(httpStatusFilterLabel(model.historyFilters.statusCodeClass))
                 }
             }
             Picker(L10n.string("history.dateRange"), selection: $model.historyFilters.dateRange) {
@@ -708,4 +714,8 @@ private func httpStatusFilterLabel(_ value: HistoryStatusCodeClassFilter) -> Str
     case .none: L10n.string("history.noStatus")
     case .xx2, .xx3, .xx4, .xx5: value.rawValue
     }
+}
+
+private func httpStatusMenuLabel(_ value: HistoryStatusCodeClassFilter) -> String {
+    value == .all ? L10n.string("history.anyHttpStatus") : httpStatusFilterLabel(value)
 }

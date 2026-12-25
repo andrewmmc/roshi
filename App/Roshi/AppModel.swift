@@ -60,6 +60,7 @@ final class AppModel {
     var evalSaveName = ""
     var evalSaveCollectionId: String?
     var discardAction: DiscardAction?
+    var closeTabFromPalette = false
     var historyCompareMode = false
     var historyCompareIds: [String] = []
     var historyFiltersOpen = false
@@ -120,7 +121,8 @@ final class AppModel {
     var discardDescription: String {
         switch discardAction {
         case .closeTab:
-            return L10n.string("navigation.closeTabUnsavedDescription")
+            return L10n.string(
+                closeTabFromPalette ? "navigation.closeTabDescription" : "navigation.closeTabUnsavedDescription")
         case .newRequest where ui.mainView == .eval:
             return L10n.string("navigation.discardEvalDescription")
         default:
@@ -369,7 +371,7 @@ final class AppModel {
         response.apply(tab.response)
     }
 
-    func requestCloseTab(_ id: String) {
+    func requestCloseTab(_ id: String, fromPalette: Bool = false) {
         if tabs.tabs.count <= 1 {
             toasts.show(L10n.string("navigation.cmdMinOneTab"))
             return
@@ -379,16 +381,17 @@ final class AppModel {
             return
         }
         if tabHasStoredWork(id) {
+            closeTabFromPalette = fromPalette
             discardAction = .closeTab(id)
             return
         }
         closeTab(id)
     }
 
-    func closeActiveTab() {
+    func closeActiveTab(fromPalette: Bool = false) {
         guard workspaceReady else { return }
         guard let id = tabs.activeTab?.id else { return }
-        requestCloseTab(id)
+        requestCloseTab(id, fromPalette: fromPalette)
     }
 
     func duplicateTab() {
