@@ -1,8 +1,18 @@
 import RoshiKit
 import SwiftUI
 
+private enum PendingDelete: Equatable {
+    case collection(id: String, name: String)
+    case savedRequest(id: String, name: String)
+    case evalFolder(id: String, name: String)
+    case evalRun(id: String, name: String)
+}
+
 struct SidebarView: View {
     @Bindable var model: AppModel
+    @State private var confirmClearHistory = false
+    @State private var pendingDelete: PendingDelete?
+    @State private var confirmDelete = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,6 +31,30 @@ struct SidebarView: View {
             }
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 240)
+        .confirmationDialog(deleteTitle, isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(L10n.string("common.delete"), role: .destructive) {
+                let pending = pendingDelete
+                pendingDelete = nil
+                Task { await performDelete(pending) }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text(deleteMessage)
+        }
+        .confirmationDialog(
+            L10n.string("history.deleteAllQuestion"), isPresented: $confirmClearHistory, titleVisibility: .visible
+        ) {
+            Button(L10n.string("history.deleteAll"), role: .destructive) {
+                Task { try? await model.history.clearAll() }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) {}
+        } message: {
+            let count = model.history.entries.count
+            Text(
+                L10n.string(
+                    count == 1 ? "history.deleteWarningSingular" : "history.deleteWarning",
+                    ["count": String(count)]))
+        }
     }
 
     private var history: some View {
@@ -89,9 +123,8 @@ struct SidebarView: View {
                         model.export(file)
                     }
                 }
-                Button(L10n.string("history.clear")) {
-                    Task { try? await model.history.clearAll() }
-                }
+                Button(L10n.string("history.clear")) { confirmClearHistory = true }
+                    .disabled(model.history.entries.isEmpty)
             }
             .padding(8)
         }
@@ -150,7 +183,7 @@ struct SidebarView: View {
                             model.namePrompt = .renameFolder(collection.id)
                         }
                         Button(L10n.string("common.delete"), role: .destructive) {
-                            Task { _ = try? await model.collections.deleteCollection(collection.id) }
+                            askToDelete(.collection(id: collection.id, name: collection.name))
                         }
                     }
                 }
@@ -187,7 +220,7 @@ struct SidebarView: View {
                             model.namePrompt = .renameEvalFolder(collection.id)
                         }
                         Button(L10n.string("common.delete"), role: .destructive) {
-                            Task { try? await model.evalRuns.deleteCollection(collection.id) }
+                            askToDelete(.evalFolder(id: collection.id, name: collection.name))
                         }
                     }
                 }
@@ -225,7 +258,7 @@ struct SidebarView: View {
                     }
                 }
                 Button(L10n.string("common.delete"), role: .destructive) {
-                    Task { try? await model.collections.deleteSavedRequest(saved.id) }
+                    askToDelete(.savedRequest(id: saved.id, name: saved.name))
                 }
             }
     }
@@ -274,8 +307,56 @@ struct SidebarView: View {
                 }
             }
             Button(L10n.string("common.delete"), role: .destructive) {
-                Task { try? await model.evalRuns.remove(record.id) }
+                askToDelete(.evalRun(id: record.id, name: record.name ?? L10n.string("eval.untitledRun")))
             }
+        }
+    }
+
+    private func askToDelete(_ item: PendingDelete) {
+        pendingDelete = item
+        confirmDelete = true
+    }
+
+    private var deleteTitle: String {
+        switch pendingDelete {
+        case .collection: L10n.string("collections.deleteFolderQuestion")
+        case .savedRequest: L10n.string("collections.deleteRequestQuestion")
+        case .evalFolder: L10n.string("eval.deleteFolderTitle")
+        case .evalRun: L10n.string("eval.deleteRunTitle")
+        case nil: ""
+        }
+    }
+
+    private var deleteMessage: String {
+        switch pendingDelete {
+        case .collection(_, let name):
+            L10n.string("collections.deleteFolderWarning", ["name": name])
+        case .savedRequest(_, let name):
+            L10n.string("collections.deleteRequestWarning", ["name": name])
+        case .evalFolder(_, let name):
+            L10n.string("eval.deleteFolderDescription", ["name": name])
+        case .evalRun(_, let name):
+            L10n.string("eval.deleteRunDescription", ["name": name])
+        case nil: ""
+        }
+    }
+
+    private func performDelete(_ pending: PendingDelete?) async {
+        do {
+            switch pending {
+            case .collection(let id, _):
+                try await model.collections.deleteCollection(id)
+            case .savedRequest(let id, _):
+                try await model.collections.deleteSavedRequest(id)
+            case .evalFolder(let id, _):
+                try await model.evalRuns.deleteCollection(id)
+            case .evalRun(let id, _):
+                try await model.evalRuns.remove(id)
+            case nil:
+                break
+            }
+        } catch {
+            model.toasts.show(error.localizedDescription)
         }
     }
 }
