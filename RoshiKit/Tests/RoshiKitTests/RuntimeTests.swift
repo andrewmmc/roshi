@@ -169,6 +169,13 @@ import Testing
         #expect(reloaded.tabs.allSatisfy { $0.response == .empty })
         #expect(reloaded.tabs.contains { $0.label == "gpt" })
 
+        let blank = TabStore(database: AppDatabase.inMemory())
+        blank.seedBlankIfEmpty(selection: RequestSelection())
+        #expect(blank.tabs.count == 1)
+        #expect(blank.activeTab != nil)
+        blank.seedBlankIfEmpty(selection: RequestSelection())
+        #expect(blank.tabs.count == 1)
+
         let legacy = """
             {"id":"tab-1","label":"Draft","composer":\(String(decoding: try JSONEncoder().encode(ComposerSnapshot.initial()), as: UTF8.self)),"selection":{}}
             """
