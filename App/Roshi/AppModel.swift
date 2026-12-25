@@ -902,8 +902,13 @@ final class AppModel {
         await catalog.load(force: true)
     }
 
+    /// Rebuilds the catalog client after proxy settings change, keeping the cached model list.
+    func reloadCatalogSession() {
+        catalog = makeCatalogStore()
+    }
+
     private func makeCatalogStore() -> ModelCatalogStore {
-        let session = URLSession(configuration: proxy.config.sessionConfiguration())
+        let session = proxy.config.makeSession()
         return ModelCatalogStore(api: ModelsAPI(session: session, database: database))
     }
 

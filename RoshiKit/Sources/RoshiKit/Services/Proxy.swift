@@ -28,6 +28,11 @@ public struct ProxyConfig: Codable, Sendable, Hashable {
         return configuration
     }
 
+    /// Session that sends proxy credentials from the configured proxy URLs.
+    public func makeSession() -> URLSession {
+        URLSession(configuration: sessionConfiguration(), delegate: ProxyAuthDelegate(proxy: self), delegateQueue: nil)
+    }
+
     public func proxyDictionary() -> [AnyHashable: Any]? {
         var dictionary: [AnyHashable: Any] = [:]
         if let http = Self.endpoint(httpProxy) {
@@ -49,6 +54,18 @@ public struct ProxyConfig: Codable, Sendable, Hashable {
         return dictionary
     }
 
+    /// Username and password embedded in the HTTP or HTTPS proxy URL, if the challenge matches that proxy.
+    public func credential(forProxyHost host: String, port: Int) -> URLCredential? {
+        let endpoints = [Self.endpoint(httpProxy), Self.endpoint(httpsProxy.isEmpty ? httpProxy : httpsProxy)]
+        guard
+            let match = endpoints.compactMap({ $0 }).first(where: {
+                $0.host.caseInsensitiveCompare(host) == .orderedSame && $0.port == port
+            }),
+            let username = match.username, !username.isEmpty
+        else { return nil }
+        return URLCredential(user: username, password: match.password ?? "", persistence: .forSession)
+    }
+
     /// Empty values are allowed. Any other value must be an `http` or `https` URL with a host.
     public static func isValidProxyURL(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,11 +76,37 @@ public struct ProxyConfig: Codable, Sendable, Hashable {
         return true
     }
 
-    private static func endpoint(_ raw: String) -> (host: String, port: Int)? {
+    private static func endpoint(_ raw: String) -> (
+        host: String, port: Int, username: String?, password: String?
+    )? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let withScheme = trimmed.contains("://") ? trimmed : "http://\(trimmed)"
         guard let url = URL(string: withScheme), let host = url.host, !host.isEmpty else { return nil }
-        return (host, url.port ?? 80)
+        let scheme = url.scheme?.lowercased()
+        let port = url.port ?? (scheme == "https" ? 443 : 80)
+        return (
+            host, port, url.user?.removingPercentEncoding ?? url.user,
+            url.password?.removingPercentEncoding ?? url.password
+        )
+    }
+}
+
+/// Answers proxy authentication challenges with credentials from the proxy URL.
+final class ProxyAuthDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    private let proxy: ProxyConfig
+
+    init(proxy: ProxyConfig) {
+        self.proxy = proxy
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge
+    ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        guard space.isProxy(), challenge.previousFailureCount == 0,
+            let credential = proxy.credential(forProxyHost: space.host, port: space.port)
+        else { return (.performDefaultHandling, nil) }
+        return (.useCredential, credential)
     }
 }

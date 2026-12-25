@@ -28,6 +28,29 @@ public func sanitizedManualModels(_ models: [ProviderModel]) -> [ProviderModel] 
     return result
 }
 
+/// Saves custom-provider model rows while keeping metadata already stored for the same model id.
+public func preservedCustomModels(
+    drafts: [(id: String, displayName: String)], existing: [ProviderModel]
+) -> [ProviderModel] {
+    var seen = Set<String>()
+    var result: [ProviderModel] = []
+    for draft in drafts {
+        let id = draft.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, seen.insert(id).inserted else { continue }
+        let displayName = draft.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = displayName.isEmpty ? id : displayName
+        if var model = existing.first(where: { $0.id == id }) {
+            model.displayName = name
+            model.name = name
+            result.append(model)
+        } else {
+            result.append(
+                ProviderModel(id: id, name: name, displayName: name, supportsStreaming: true, source: .manual))
+        }
+    }
+    return result
+}
+
 public func normalizeProviderModel(_ provider: ProviderConfig, _ model: ProviderModel) -> ProviderModel {
     var next = model
     next.source = model.source ?? (provider.isBuiltIn ? .modelsDev : .manual)
