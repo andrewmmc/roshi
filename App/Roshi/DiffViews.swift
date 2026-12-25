@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DiffTextView: View {
     var segments: [DiffSegment]
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Text(attributed)
@@ -19,11 +20,11 @@ struct DiffTextView: View {
             case .equal:
                 break
             case .insert:
-                part.backgroundColor = Color.green.opacity(0.18)
-                part.foregroundColor = .green
+                part.backgroundColor = RoshiTheme.diffInsertFill(colorScheme)
+                part.foregroundColor = RoshiTheme.diffInsert(colorScheme)
             case .delete:
-                part.backgroundColor = Color.red.opacity(0.18)
-                part.foregroundColor = .red
+                part.backgroundColor = RoshiTheme.diffDeleteFill(colorScheme)
+                part.foregroundColor = RoshiTheme.diffDelete(colorScheme)
                 part.strikethroughStyle = .single
             }
             result += part
@@ -34,6 +35,7 @@ struct DiffTextView: View {
 
 struct JsonHighlightView: View {
     var json: String
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if json.count > jsonHighlightMaxChars {
@@ -54,7 +56,7 @@ struct JsonHighlightView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.string("common.highlightingDisabled"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
             Text(json).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
         }
     }
@@ -64,11 +66,11 @@ struct JsonHighlightView: View {
         for token in tokens {
             var part = AttributedString(token.value)
             switch token.type {
-            case .key: part.foregroundColor = .blue
-            case .string: part.foregroundColor = .green
-            case .number: part.foregroundColor = .orange
-            case .boolean, .null: part.foregroundColor = .purple
-            case .punctuation: part.foregroundColor = .secondary
+            case .key: part.foregroundColor = RoshiTheme.jsonKey(colorScheme)
+            case .string: part.foregroundColor = RoshiTheme.jsonString(colorScheme)
+            case .number: part.foregroundColor = RoshiTheme.jsonNumber(colorScheme)
+            case .boolean, .null: part.foregroundColor = RoshiTheme.jsonLiteral(colorScheme)
+            case .punctuation: part.foregroundColor = RoshiTheme.mutedForeground(colorScheme)
             }
             result += part
         }

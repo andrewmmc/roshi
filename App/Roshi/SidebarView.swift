@@ -10,6 +10,7 @@ private enum PendingDelete: Equatable {
 
 struct SidebarView: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
     @State private var confirmClearHistory = false
     @State private var pendingDelete: PendingDelete?
     @State private var confirmDelete = false
@@ -21,16 +22,21 @@ struct SidebarView: View {
                 evals
             } else {
                 HStack {
-                    Picker("", selection: $model.ui.sidebarSection) {
-                        Text(L10n.string("navigation.history")).tag(SidebarSection.history)
-                        Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
-                    }
-                    .pickerStyle(.segmented)
+                    UnderlineTabs(
+                        selection: $model.ui.sidebarSection,
+                        options: [
+                            (.history, L10n.string("navigation.history")),
+                            (.collections, L10n.string("navigation.collections")),
+                        ],
+                        accessibilityLabel: L10n.string("navigation.history")
+                    )
                     Button {
                         model.requestNewRequest()
                     } label: {
                         Image(systemName: "square.and.pencil")
+                            .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
                     }
+                    .buttonStyle(RoshiGhostIconButtonStyle())
                     .help(L10n.string("navigation.newRequest"))
                     .accessibilityLabel(L10n.string("navigation.newRequest"))
                 }
@@ -42,49 +48,33 @@ struct SidebarView: View {
                 }
             }
         }
-        .navigationSplitViewColumnWidth(min: 180, ideal: 240)
-        .confirmationDialog(deleteTitle, isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button(L10n.string("common.delete"), role: .destructive) {
-                let pending = pendingDelete
-                pendingDelete = nil
-                Task { await performDelete(pending) }
-            }
-            Button(L10n.string("common.cancel"), role: .cancel) { pendingDelete = nil }
-        } message: {
-            Text(deleteMessage)
-        }
-        .confirmationDialog(
-            L10n.string("history.deleteAllQuestion"), isPresented: $confirmClearHistory, titleVisibility: .visible
-        ) {
-            Button(L10n.string("history.deleteAll"), role: .destructive) {
-                Task { try? await model.history.clearAll() }
-            }
-            Button(L10n.string("common.cancel"), role: .cancel) {}
-        } message: {
-            let count = model.history.entries.count
-            Text(
-                L10n.string(
-                    count == 1 ? "history.deleteWarningSingular" : "history.deleteWarning",
-                    ["count": String(count)]))
-        }
+        .background(SidebarCanvas())
     }
 
     private var history: some View {
         VStack {
             HistorySearchField(model: model)
             HStack {
-                Picker(L10n.string("history.filter"), selection: $model.historyFilters.status) {
-                    Text(L10n.string("common.all")).tag(HistoryStatusFilter.all)
-                    Text(L10n.string("response.complete")).tag(HistoryStatusFilter.success)
-                    Text(L10n.string("response.error")).tag(HistoryStatusFilter.error)
-                }
-                .labelsHidden()
+                RoshiSelect(
+                    selection: $model.historyFilters.status,
+                    options: [
+                        (.all, L10n.string("common.all")),
+                        (.success, L10n.string("response.complete")),
+                        (.error, L10n.string("response.error")),
+                    ],
+                    accessibilityLabel: L10n.string("history.filter")
+                )
                 .frame(maxWidth: 120)
                 Button {
                     model.historyFiltersOpen = true
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease")
                 }
+                .buttonStyle(RoshiGhostIconButtonStyle())
+                .foregroundStyle(
+                    model.historyFilters.isDefault
+                        ? RoshiTheme.mutedForeground(colorScheme) : RoshiTheme.foreground(colorScheme)
+                )
                 .accessibilityLabel(L10n.string("history.filter"))
                 .help(L10n.string("history.filter"))
             }
@@ -94,7 +84,7 @@ struct SidebarView: View {
                     "\(L10n.string("history.filtersActive")) \(L10n.string("history.filterCount", ["filtered": String(filteredHistory.count), "total": String(model.history.entries.count)]))"
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 8)
             }
@@ -102,7 +92,7 @@ struct SidebarView: View {
                 if model.history.entries.isEmpty {
                     listEmptyState(title: "history.empty", description: "history.description")
                 } else if filteredHistory.isEmpty {
-                    Text(L10n.string("history.noMatches")).foregroundStyle(.secondary)
+                    Text(L10n.string("history.noMatches")).roshiMuted()
                 }
                 ForEach(filteredHistory) { entry in
                     HStack(alignment: .top) {
@@ -114,6 +104,7 @@ struct SidebarView: View {
                                     set: { _ in model.toggleHistoryCompare(entry.id) })
                             )
                             .labelsHidden()
+                            .toggleStyle(RoshiCheckboxToggleStyle())
                         }
                         Button {
                             if model.historyCompareMode {
@@ -125,10 +116,13 @@ struct SidebarView: View {
                             VStack(alignment: .leading) {
                                 Text("\(entry.providerName) / \(entry.modelId)")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .roshiMuted()
                                 Text(historyListPreview(entry))
                                     .lineLimit(2)
-                                    .foregroundStyle(entry.error == nil ? Color.primary : Color.red)
+                                    .foregroundStyle(
+                                        entry.error == nil
+                                            ? RoshiTheme.foreground(colorScheme)
+                                            : RoshiTheme.destructive(colorScheme))
                                 HStack(spacing: 4) {
                                     Text(formatRelativeTime(entry.createdAt))
                                         .help(L10n.formatDateTime(entry.createdAt))
@@ -138,7 +132,7 @@ struct SidebarView: View {
                                     }
                                 }
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .roshiMuted()
                             }
                         }
                         .buttonStyle(.plain)
@@ -155,28 +149,50 @@ struct SidebarView: View {
                     }
                 }
             }
+            .roshiPlainList()
             if model.historyCompareMode, model.historyCompareIds.count == 2,
                 let first = model.history.entries.first(where: { $0.id == model.historyCompareIds[0] }),
                 let second = model.history.entries.first(where: { $0.id == model.historyCompareIds[1] })
             {
                 historyCompare(first, second)
             }
-            HStack {
-                Button(
-                    model.historyCompareMode
-                        ? L10n.string("history.exitPromptCompare") : L10n.string("history.comparePromptDiffs")
-                ) {
+            HStack(spacing: 12) {
+                Button {
                     model.historyCompareMode.toggle()
                     if !model.historyCompareMode { model.historyCompareIds = [] }
+                } label: {
+                    Image(systemName: model.historyCompareMode ? "xmark" : "arrow.left.arrow.right")
                 }
-                Button(L10n.string("history.export")) {
-                    if let file = try? historyExportFile(model.history.entries, providers: model.providers.providers) {
+                .help(
+                    model.historyCompareMode
+                        ? L10n.string("history.exitPromptCompare") : L10n.string("history.comparePromptDiffs")
+                )
+                .accessibilityLabel(
+                    model.historyCompareMode
+                        ? L10n.string("history.exitPromptCompare") : L10n.string("history.comparePromptDiffs")
+                )
+                Button {
+                    if let file = try? historyExportFile(
+                        model.history.entries, providers: model.providers.providers)
+                    {
                         model.export(file)
                     }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
                 }
-                Button(L10n.string("history.clear")) { confirmClearHistory = true }
-                    .disabled(model.history.entries.isEmpty)
+                .help(L10n.string("history.export"))
+                .accessibilityLabel(L10n.string("history.export"))
+                Button {
+                    presentClearHistoryConfirm()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .disabled(model.history.entries.isEmpty)
+                .help(L10n.string("history.clear"))
+                .accessibilityLabel(L10n.string("history.clear"))
+                Spacer(minLength: 0)
             }
+            .buttonStyle(.plain)
             .padding(8)
         }
     }
@@ -195,12 +211,13 @@ struct SidebarView: View {
                 Spacer()
                 Text(L10n.string("history.similarity", ["percent": String(format: "%.1f", similarity * 100)]))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .roshiMuted()
             }
-            Text(L10n.string("history.promptDiff")).font(.caption2).foregroundStyle(.secondary)
+            Text(L10n.string("history.promptDiff")).font(.caption2).roshiMuted()
             ScrollView {
                 DiffTextView(segments: diffWords(promptA, promptB))
             }
+            .roshiScroll()
             .frame(maxHeight: 100)
         }
         .padding(8)
@@ -253,6 +270,7 @@ struct SidebarView: View {
                     }
                 }
             }
+            .roshiPlainList()
         }
     }
 
@@ -273,6 +291,7 @@ struct SidebarView: View {
                     model.nameDraft = ""
                     model.namePrompt = .newEvalFolder
                 }
+                .buttonStyle(RoshiQuietButtonStyle())
                 Button {
                     model.beginSaveEvalRun()
                 } label: {
@@ -321,6 +340,7 @@ struct SidebarView: View {
                     }
                 }
             }
+            .roshiPlainList()
         }
     }
 
@@ -370,7 +390,7 @@ struct SidebarView: View {
         if requests.isEmpty {
             Text(L10n.string("collections.noSavedRequests"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
         } else {
             ForEach(requests) { saved in
                 savedRequestRow(saved)
@@ -383,7 +403,7 @@ struct SidebarView: View {
         if records.isEmpty {
             Text(L10n.string("eval.noSavedRuns"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
         } else {
             ForEach(records) { record in
                 evalRunRow(record)
@@ -400,10 +420,10 @@ struct SidebarView: View {
                     .fontWeight(saved.id == model.composer.snapshot.activeSavedRequestId ? .semibold : .regular)
                 Text("\(saved.providerName) / \(saved.modelId)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .roshiMuted()
                 Text(savedRequestPreview(saved))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .roshiMuted()
                     .lineLimit(1)
             }
         }
@@ -471,7 +491,7 @@ struct SidebarView: View {
         } label: {
             VStack(alignment: .leading) {
                 Text(record.name ?? L10n.string("eval.untitledRun"))
-                Text(evalRunSummary(record)).font(.caption).foregroundStyle(.secondary)
+                Text(evalRunSummary(record)).font(.caption).roshiMuted()
                 HStack(spacing: 4) {
                     Text(formatRelativeTime(record.createdAt))
                     if let winner = record.judgeResult?.winnerRunnerId,
@@ -482,7 +502,7 @@ struct SidebarView: View {
                     }
                 }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .roshiMuted()
             }
         }
         .buttonStyle(.plain)
@@ -530,7 +550,7 @@ struct SidebarView: View {
                     systemName: !searching && collapsedFolders.contains(id) ? "chevron.right" : "chevron.down")
                 Text(title)
                 Spacer()
-                Text("\(count)").foregroundStyle(.secondary)
+                Text("\(count)").roshiMuted()
             }
         }
         .buttonStyle(.plain)
@@ -539,7 +559,7 @@ struct SidebarView: View {
     private func listEmptyState(title: String, description: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.string(title)).font(.callout.weight(.medium))
-            Text(L10n.string(description)).font(.caption).foregroundStyle(.secondary)
+            Text(L10n.string(description)).font(.caption).roshiMuted()
         }
         .padding(.vertical, 8)
     }
@@ -547,6 +567,38 @@ struct SidebarView: View {
     private func askToDelete(_ item: PendingDelete) {
         pendingDelete = item
         confirmDelete = true
+        model.windowConfirm = WindowConfirm(
+            title: deleteTitle,
+            message: deleteMessage,
+            confirmTitle: L10n.string("common.delete"),
+            onConfirm: {
+                let pending = pendingDelete
+                pendingDelete = nil
+                confirmDelete = false
+                Task { await performDelete(pending) }
+            },
+            onCancel: {
+                pendingDelete = nil
+                confirmDelete = false
+            }
+        )
+    }
+
+    private func presentClearHistoryConfirm() {
+        confirmClearHistory = true
+        let count = model.history.entries.count
+        model.windowConfirm = WindowConfirm(
+            title: L10n.string("history.deleteAllQuestion"),
+            message: L10n.string(
+                count == 1 ? "history.deleteWarningSingular" : "history.deleteWarning",
+                ["count": String(count)]),
+            confirmTitle: L10n.string("history.deleteAll"),
+            onConfirm: {
+                confirmClearHistory = false
+                Task { try? await model.history.clearAll() }
+            },
+            onCancel: { confirmClearHistory = false }
+        )
     }
 
     private var deleteTitle: String {
@@ -606,7 +658,7 @@ struct HistorySearchField: View {
     var body: some View {
         HStack(spacing: 4) {
             TextField(L10n.string("history.search"), text: $model.historyFilters.searchQuery)
-                .textFieldStyle(.roundedBorder)
+                .roshiInput()
                 .focused($focused)
             if !model.historyFilters.searchQuery.isEmpty {
                 Button {
@@ -632,7 +684,7 @@ struct ClearableSearchField: View {
     var body: some View {
         HStack(spacing: 4) {
             TextField(title, text: $text)
-                .textFieldStyle(.roundedBorder)
+                .roshiInput()
                 .accessibilityLabel(accessibilityLabel ?? title)
             if !text.isEmpty {
                 Button {
@@ -650,61 +702,108 @@ struct ClearableSearchField: View {
 
 struct HistoryFiltersSheet: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("history.filtersTitle")).font(.title2)
-            Text(L10n.string("history.filtersDescription")).foregroundStyle(.secondary)
-            Picker(L10n.string("history.provider"), selection: $model.historyFilters.providerId) {
-                Text(L10n.string("history.allProviders")).tag("all")
+            Text(L10n.string("history.filtersTitle"))
+                .font(.system(size: 15, weight: .medium))
+            Text(L10n.string("history.filtersDescription"))
+                .font(.system(size: 12))
+                .foregroundStyle(RoshiTheme.mutedForeground(colorScheme))
+            filterSelect(
+                L10n.string("history.provider"),
+                title: historyProviderFilterTitle
+            ) {
+                Button(L10n.string("history.allProviders")) { model.historyFilters.providerId = "all" }
                 ForEach(buildHistoryProviderOptions(model.history.entries)) { option in
-                    Text(option.name).tag(option.id)
+                    Button(option.name) { model.historyFilters.providerId = option.id }
                 }
             }
-            Picker(L10n.string("history.model"), selection: $model.historyFilters.modelId) {
-                Text(L10n.string("history.allModels")).tag("all")
+            filterSelect(L10n.string("history.model"), title: historyModelFilterTitle) {
+                Button(L10n.string("history.allModels")) { model.historyFilters.modelId = "all" }
                 ForEach(buildHistoryModelOptions(model.history.entries), id: \.self) { modelId in
-                    Text(modelId).tag(modelId)
+                    Button(modelId) { model.historyFilters.modelId = modelId }
                 }
             }
-            HStack {
-                Text(L10n.string("history.statusCode"))
-                Spacer()
-                Menu {
-                    ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
-                        Button(httpStatusMenuLabel(value)) { model.historyFilters.statusCodeClass = value }
-                    }
-                } label: {
-                    Text(httpStatusFilterLabel(model.historyFilters.statusCodeClass))
+            filterSelect(
+                L10n.string("history.statusCode"),
+                title: httpStatusFilterLabel(model.historyFilters.statusCodeClass)
+            ) {
+                ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
+                    Button(httpStatusMenuLabel(value)) { model.historyFilters.statusCodeClass = value }
                 }
             }
-            Picker(L10n.string("history.dateRange"), selection: $model.historyFilters.dateRange) {
-                Text(L10n.string("history.dateAnyTime")).tag(HistoryDateRangeFilter.all)
-                Text(L10n.string("history.dateToday")).tag(HistoryDateRangeFilter.today)
-                Text(L10n.string("history.dateLast7Days")).tag(HistoryDateRangeFilter.last7Days)
-                Text(L10n.string("history.dateLast30Days")).tag(HistoryDateRangeFilter.last30Days)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.string("history.dateRange")).font(.system(size: 12, weight: .medium))
+                RoshiSelect(
+                    selection: $model.historyFilters.dateRange,
+                    options: [
+                        (.all, L10n.string("history.dateAnyTime")),
+                        (.today, L10n.string("history.dateToday")),
+                        (.last7Days, L10n.string("history.dateLast7Days")),
+                        (.last30Days, L10n.string("history.dateLast30Days")),
+                    ],
+                    accessibilityLabel: L10n.string("history.dateRange")
+                )
             }
-            Picker(L10n.string("history.folder"), selection: $model.historyFilters.collectionId) {
-                Text(L10n.string("history.allFolders")).tag("all")
+            filterSelect(L10n.string("history.folder"), title: historyFolderFilterTitle) {
+                Button(L10n.string("history.allFolders")) { model.historyFilters.collectionId = "all" }
                 ForEach(model.collections.collections) { collection in
-                    Text(collection.name).tag(collection.id)
+                    Button(collection.name) { model.historyFilters.collectionId = collection.id }
                 }
             }
-            Picker(L10n.string("history.savedRequest"), selection: $model.historyFilters.savedRequestId) {
-                Text(L10n.string("history.allRequests")).tag("all")
+            filterSelect(L10n.string("history.savedRequest"), title: historySavedFilterTitle) {
+                Button(L10n.string("history.allRequests")) { model.historyFilters.savedRequestId = "all" }
                 ForEach(model.collections.savedRequests) { saved in
-                    Text(saved.name).tag(saved.id)
+                    Button(saved.name) { model.historyFilters.savedRequestId = saved.id }
                 }
             }
             HStack {
                 Button(L10n.string("history.clearAllFilters")) { model.historyFilters = .default }
+                    .buttonStyle(RoshiQuietButtonStyle())
                 Spacer()
                 Button(L10n.string("common.close")) { model.historyFiltersOpen = false }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 420)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoshiTheme.sidebar(colorScheme))
+    }
+
+    private func filterSelect<Content: View>(
+        _ label: String, title: String, @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.system(size: 12, weight: .medium))
+            RoshiMenuSelect(title: title, accessibilityLabel: label, content: content)
+        }
+    }
+
+    private var historyProviderFilterTitle: String {
+        if model.historyFilters.providerId == "all" { return L10n.string("history.allProviders") }
+        return buildHistoryProviderOptions(model.history.entries)
+            .first { $0.id == model.historyFilters.providerId }?.name
+            ?? L10n.string("history.allProviders")
+    }
+
+    private var historyModelFilterTitle: String {
+        model.historyFilters.modelId == "all"
+            ? L10n.string("history.allModels") : model.historyFilters.modelId
+    }
+
+    private var historyFolderFilterTitle: String {
+        if model.historyFilters.collectionId == "all" { return L10n.string("history.allFolders") }
+        return model.collections.collections.first { $0.id == model.historyFilters.collectionId }?.name
+            ?? L10n.string("history.allFolders")
+    }
+
+    private var historySavedFilterTitle: String {
+        if model.historyFilters.savedRequestId == "all" { return L10n.string("history.allRequests") }
+        return model.collections.savedRequests.first { $0.id == model.historyFilters.savedRequestId }?.name
+            ?? L10n.string("history.allRequests")
     }
 }
 

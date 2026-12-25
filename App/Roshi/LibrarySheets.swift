@@ -6,28 +6,37 @@ struct SaveRequestSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("collections.saveRequest")).font(.title2)
+            Text(L10n.string("collections.saveRequest")).font(.system(size: 15, weight: .medium))
             Text(
                 L10n.string(
                     model.composer.snapshot.activeSavedRequestId == nil
                         ? "collections.saveDescription" : "collections.editDescription")
             )
-            .foregroundStyle(.secondary)
-            Text(L10n.string("collections.requestName")).font(.caption).foregroundStyle(.secondary)
+            .roshiMuted()
+            Text(L10n.string("collections.requestName")).font(.caption).roshiMuted()
             TextField(
                 L10n.string("collections.requestName"), text: $model.saveName,
                 prompt: Text(L10n.string("collections.requestNamePlaceholder"))
             )
+            .roshiInput()
             .accessibilityLabel(L10n.string("collections.requestName"))
-            Picker(L10n.string("collections.folder"), selection: $model.saveCollectionId) {
-                Text(L10n.string("collections.ungrouped")).tag(Optional<String>.none)
-                ForEach(model.collections.collections) { collection in
-                    Text(collection.name).tag(Optional(collection.id))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.string("collections.folder")).font(.system(size: 12, weight: .medium))
+                RoshiMenuSelect(
+                    title: model.collections.collections.first { $0.id == model.saveCollectionId }?.name
+                        ?? L10n.string("collections.ungrouped"),
+                    accessibilityLabel: L10n.string("collections.folder")
+                ) {
+                    Button(L10n.string("collections.ungrouped")) { model.saveCollectionId = nil }
+                    ForEach(model.collections.collections) { collection in
+                        Button(collection.name) { model.saveCollectionId = collection.id }
+                    }
                 }
             }
             HStack {
                 Spacer()
                 Button(L10n.string("common.cancel")) { model.showSaveDialog = false }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .keyboardShortcut(.cancelAction)
                 if let activeId = model.composer.snapshot.activeSavedRequestId,
                     model.collections.savedRequests.contains(where: { $0.id == activeId && $0.isTemplate != true })
@@ -35,19 +44,23 @@ struct SaveRequestSheet: View {
                     Button(L10n.string("collections.saveAsNew")) {
                         Task { await model.saveCurrentRequest(asNew: true) }
                     }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     Button(L10n.string("common.update")) { Task { await model.saveCurrentRequest() } }
+                        .buttonStyle(RoshiPrimaryButtonStyle())
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } else {
                     Button(L10n.string("collections.saveRequest")) { Task { await model.saveCurrentRequest() } }
+                        .buttonStyle(RoshiPrimaryButtonStyle())
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
-        .padding(20)
-        .frame(width: 420)
+        .padding(16)
+        .frame(width: 384)
+        .roshiCanvas()
     }
 }
 
@@ -56,35 +69,47 @@ struct SaveEvalRunSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("eval.saveDialogTitle")).font(.title2)
-            Text(L10n.string("eval.saveDialogDescription")).foregroundStyle(.secondary)
-            Text(L10n.string("common.name")).font(.caption).foregroundStyle(.secondary)
+            Text(L10n.string("eval.saveDialogTitle")).font(.system(size: 15, weight: .medium))
+            Text(L10n.string("eval.saveDialogDescription")).roshiMuted()
+            Text(L10n.string("common.name")).font(.caption).roshiMuted()
             TextField(
                 L10n.string("common.name"), text: $model.evalSaveName,
                 prompt: Text(L10n.string("eval.runNamePlaceholder"))
             )
+            .roshiInput()
             .accessibilityLabel(L10n.string("eval.runNameAria"))
-            Picker(L10n.string("collections.folder"), selection: $model.evalSaveCollectionId) {
-                Text(L10n.string("collections.ungrouped")).tag(Optional<String>.none)
-                ForEach(model.evalRuns.collections) { collection in
-                    Text(collection.name).tag(Optional(collection.id))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.string("collections.folder")).font(.system(size: 12, weight: .medium))
+                RoshiMenuSelect(
+                    title: model.evalRuns.collections.first { $0.id == model.evalSaveCollectionId }?.name
+                        ?? L10n.string("collections.ungrouped"),
+                    accessibilityLabel: L10n.string("collections.folder")
+                ) {
+                    Button(L10n.string("collections.ungrouped")) { model.evalSaveCollectionId = nil }
+                    ForEach(model.evalRuns.collections) { collection in
+                        Button(collection.name) { model.evalSaveCollectionId = collection.id }
+                    }
                 }
             }
             HStack {
                 Spacer()
                 Button(L10n.string("common.cancel")) { model.showEvalSaveDialog = false }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .keyboardShortcut(.cancelAction)
                 Button(L10n.string("common.save")) { Task { await model.saveFinishedEvalRun() } }
+                    .buttonStyle(RoshiPrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 420)
+        .padding(16)
+        .frame(width: 384)
+        .roshiCanvas()
     }
 }
 
 struct EnvironmentPreviewSheet: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let preview = buildEnvironmentPreview(
@@ -92,7 +117,7 @@ struct EnvironmentPreviewSheet: View {
             customHeaders: model.workspaceComposer.snapshot.customHeaders,
             environment: model.environments.selectedEnvironment)
         VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("environments.previewTitle")).font(.title2)
+            Text(L10n.string("environments.previewTitle")).font(.system(size: 15, weight: .medium))
             Text(
                 L10n.string(
                     "environments.previewDescription",
@@ -101,22 +126,26 @@ struct EnvironmentPreviewSheet: View {
                             ?? L10n.string("environments.noEnvironmentSelected")
                     ])
             )
-            .foregroundStyle(.secondary)
+            .roshiMuted()
             if !preview.hasPlaceholders {
-                Text(L10n.string("environments.noPlaceholders")).foregroundStyle(.secondary)
+                Text(L10n.string("environments.noPlaceholders")).roshiMuted()
             } else if preview.variables.isEmpty {
-                Text(L10n.string("environments.noVariablesDefined")).foregroundStyle(.secondary)
+                Text(L10n.string("environments.noVariablesDefined")).roshiMuted()
             } else {
                 List(preview.variables) { variable in
                     HStack {
                         Text(variable.key).font(.headline)
                         Spacer()
-                        Text(previewValue(variable)).foregroundStyle(.secondary)
+                        Text(previewValue(variable)).roshiMuted()
                         Text(environmentStatusLabel(variable.status))
                             .font(.caption)
-                            .foregroundStyle(variable.status == .missing ? Color.orange : Color.secondary)
+                            .foregroundStyle(
+                                variable.status == .missing
+                                    ? RoshiTheme.warning(colorScheme) : RoshiTheme.mutedForeground(colorScheme)
+                            )
                     }
                 }
+                .roshiPlainList()
             }
             if !preview.missingVariables.isEmpty {
                 Text(
@@ -125,16 +154,18 @@ struct EnvironmentPreviewSheet: View {
                         ["list": preview.missingVariables.joined(separator: ", ")])
                 )
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(RoshiTheme.warning(colorScheme))
             }
             HStack {
                 Spacer()
                 Button(L10n.string("common.close")) { model.environmentPreviewOpen = false }
+                    .buttonStyle(RoshiQuietButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 460, height: 360)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoshiTheme.sidebar(colorScheme))
     }
 
     private func previewValue(_ variable: EnvironmentVariablePreview) -> String {

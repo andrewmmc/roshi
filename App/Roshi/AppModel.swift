@@ -60,6 +60,7 @@ final class AppModel {
     var evalSaveName = ""
     var evalSaveCollectionId: String?
     var discardAction: DiscardAction?
+    var windowConfirm: WindowConfirm?
     var closeTabFromPalette = false
     var historyCompareMode = false
     var historyCompareIds: [String] = []
@@ -106,7 +107,7 @@ final class AppModel {
     var modalPresented: Bool {
         ui.settingsOpen || ui.commandPaletteOpen || ui.shortcutsOpen || ui.aboutOpen || historyFiltersOpen
             || showSaveDialog || showEvalSaveDialog || environmentPreviewOpen || namePrompt != nil
-            || discardAction != nil
+            || discardAction != nil || windowConfirm != nil
     }
 
     var discardTitle: String {
@@ -495,8 +496,7 @@ final class AppModel {
     }
 
     func toggleTheme() {
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        theme.toggle(currentlyDark: dark)
+        theme.toggle(currentlyDark: theme.theme == .dark)
     }
 
     func exportCurrentRequest() {
