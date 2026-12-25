@@ -127,11 +127,19 @@ public struct EvalSharedRequest: Codable, Sendable, Hashable {
     public var paramEnabled: PartialParamEnabledState?
     public var stream: Bool
     public var customHeaders: [HistoryHeaderEntry]
+    /// Absent on eval runs saved before capability parameters were recorded.
+    public var thinkingEnabled: Bool?
+    public var thinkingBudgetTokens: Int?
+    public var effort: String?
+    public var reasoningMode: String?
+    public var verbosity: String?
 
     public init(
         messages: [NormalizedMessage], systemPrompt: String, temperature: Double, maxTokens: Int, topP: Double,
         topK: Int, frequencyPenalty: Double, presencePenalty: Double, paramEnabled: PartialParamEnabledState?,
-        stream: Bool, customHeaders: [HistoryHeaderEntry]
+        stream: Bool, customHeaders: [HistoryHeaderEntry], thinkingEnabled: Bool? = nil,
+        thinkingBudgetTokens: Int? = nil, effort: String? = nil, reasoningMode: String? = nil,
+        verbosity: String? = nil
     ) {
         self.messages = messages
         self.systemPrompt = systemPrompt
@@ -144,7 +152,34 @@ public struct EvalSharedRequest: Codable, Sendable, Hashable {
         self.paramEnabled = paramEnabled
         self.stream = stream
         self.customHeaders = customHeaders
+        self.thinkingEnabled = thinkingEnabled
+        self.thinkingBudgetTokens = thinkingBudgetTokens
+        self.effort = effort
+        self.reasoningMode = reasoningMode
+        self.verbosity = verbosity
     }
+}
+
+public enum PreparedEvalRequest: Sendable, Equatable {
+    case ready(EvalSharedRequest)
+    case missingVariables([String])
+    case noMessages
+}
+
+/// Interpolates environment variables and rejects an eval that cannot be sent.
+public func prepareEvalSharedRequest(
+    _ request: EvalSharedRequest, environment: Environment?
+) -> PreparedEvalRequest {
+    let interpolated = interpolateComposerFields(
+        messages: request.messages, systemPrompt: request.systemPrompt,
+        customHeaders: historyEntriesToHeaders(request.customHeaders), environment: environment)
+    if !interpolated.missingVariables.isEmpty { return .missingVariables(interpolated.missingVariables) }
+    if interpolated.messages.isEmpty { return .noMessages }
+    var next = request
+    next.messages = interpolated.messages
+    next.systemPrompt = interpolated.systemPrompt
+    next.customHeaders = headersToHistoryEntries(interpolated.customHeaders)
+    return .ready(next)
 }
 
 public struct JudgeRunnerSelection: Codable, Sendable, Hashable {
@@ -229,5 +264,8 @@ public func buildNormalizedRequestForRunner(
         frequencyPenalty: enabled.frequencyPenalty ? shared.frequencyPenalty : nil,
         presencePenalty: enabled.presencePenalty ? shared.presencePenalty : nil,
         stream: stream ?? shared.stream,
-        systemPrompt: shared.systemPrompt.isEmpty ? nil : shared.systemPrompt)
+        systemPrompt: shared.systemPrompt.isEmpty ? nil : shared.systemPrompt,
+        thinking: shared.thinkingEnabled == true
+            ? ThinkingConfig(enabled: true, budgetTokens: shared.thinkingBudgetTokens ?? 0) : nil,
+        effort: shared.effort, reasoningMode: shared.reasoningMode, verbosity: shared.verbosity)
 }
