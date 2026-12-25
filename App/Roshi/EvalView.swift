@@ -311,25 +311,20 @@ struct EvalView: View {
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 78), alignment: .leading)], alignment: .leading, spacing: 6
                 ) {
-                    if let duration = metrics.durationMs {
-                        metricChip("eval.metricDuration", durationMetric(duration), "eval.titleDuration")
-                    }
-                    if let ttft = metrics.ttftMs {
-                        metricChip("eval.metricTtft", durationMetric(ttft), "eval.titleTtft")
-                    }
-                    if let throughput = metrics.tokensPerSec {
-                        metricChip("eval.metricThroughput", tokensPerSecondMetric(throughput), "eval.titleThroughput")
-                    }
-                    if let prompt = metrics.promptTokens {
-                        metricChip("eval.metricPrompt", formatCount(prompt), "eval.titlePromptTokens")
-                    }
-                    if let completion = metrics.completionTokens {
-                        metricChip("eval.metricCompletion", formatCount(completion), "eval.titleCompletionTokens")
-                    }
-                    if let chars = metrics.responseChars {
-                        metricChip("eval.metricChars", formatCount(chars), "eval.titleChars")
-                    }
+                    metricChip(
+                        "eval.metricDuration", metrics.durationMs.map(durationMetric) ?? "—", "eval.titleDuration")
+                    metricChip("eval.metricTtft", metrics.ttftMs.map(durationMetric) ?? "—", "eval.titleTtft")
+                    metricChip(
+                        "eval.metricThroughput", metrics.tokensPerSec.map(tokensPerSecondMetric) ?? "—",
+                        "eval.titleThroughput")
+                    metricChip(
+                        "eval.metricPrompt", metrics.promptTokens.map(formatCount) ?? "—", "eval.titlePromptTokens")
+                    metricChip(
+                        "eval.metricCompletion", metrics.completionTokens.map(formatCount) ?? "—",
+                        "eval.titleCompletionTokens")
                     metricChip("eval.metricCost", formatCostUsd(metrics.costUsd), "eval.titleCost")
+                    metricChip(
+                        "eval.metricChars", metrics.responseChars.map(formatCount) ?? "—", "eval.titleChars")
                     metricChip("eval.metricFinish", metrics.finishReason ?? "—", "eval.titleFinish")
                 }
             }
