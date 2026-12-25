@@ -6,6 +6,7 @@ struct ContentView: View {
     @Bindable var model: AppModel
     @SwiftUI.Environment(\.scenePhase) private var scenePhase
     @FocusState private var focusedTabID: String?
+    @State private var tabStripKeyboard = TabStripKeyboardScope()
 
     var body: some View {
         Group {
@@ -291,25 +292,20 @@ struct ContentView: View {
                         let isActive = tab.id == model.tabs.activeTabId
                         HStack(spacing: 2) {
                             Button(label) {
+                                tabStripKeyboard.active = true
+                                model.preserveTabKeyboardFocus = true
                                 model.selectTab(tab.id)
                                 focusedTabID = tab.id
+                                DispatchQueue.main.async {
+                                    focusedTabID = tab.id
+                                    model.preserveTabKeyboardFocus = false
+                                }
                             }
                             .buttonStyle(.bordered)
                             .tint(isActive ? .accentColor : .secondary)
                             .focusable(isActive)
                             .focused($focusedTabID, equals: tab.id)
                             .accessibilityAddTraits(isActive ? .isSelected : [])
-                            .onMoveCommand { direction in
-                                switch direction {
-                                case .left: _ = moveTabFocus(.left)
-                                case .right: _ = moveTabFocus(.right)
-                                default: break
-                                }
-                            }
-                            .onKeyPress(.leftArrow) { moveTabFocus(.left) }
-                            .onKeyPress(.rightArrow) { moveTabFocus(.right) }
-                            .onKeyPress(.home) { moveTabFocus(.home) }
-                            .onKeyPress(.end) { moveTabFocus(.end) }
                             Button {
                                 model.requestCloseTab(tab.id)
                             } label: {
@@ -336,12 +332,16 @@ struct ContentView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.string("navigation.requestTabs"))
             .background(
-                TabListKeyMonitor { key in
-                    guard !model.modalPresented, !Self.textInputIsFocused else { return false }
+                TabListKeyMonitor(scope: tabStripKeyboard) { key in
+                    guard tabStripKeyboard.active, !model.modalPresented, !Self.textInputIsFocused
+                    else { return false }
                     _ = moveTabFocus(key)
                     return true
                 }
             )
+            .onChange(of: focusedTabID) { _, id in
+                if id != nil { tabStripKeyboard.active = true }
+            }
             .onChange(of: model.tabs.activeTabId) { _, id in
                 proxy.scrollTo(id, anchor: .center)
             }
@@ -360,6 +360,7 @@ struct ContentView: View {
             let next = nextRequestTabIndex(current: current, count: model.tabs.tabs.count, key: key)
         else { return .ignored }
         let nextID = model.tabs.tabs[next].id
+        tabStripKeyboard.active = true
         if nextID != model.tabs.activeTabId {
             model.preserveTabKeyboardFocus = true
             model.selectTab(nextID)
@@ -425,8 +426,15 @@ struct ContentView: View {
     }
 }
 
+/// Tracks whether the request tab strip should receive arrow, Home, and End keys.
+private final class TabStripKeyboardScope {
+    var active = false
+}
+
 /// SwiftUI buttons do not deliver arrow, Home, and End keys on macOS, so the tab strip listens locally.
+/// Those keys stay with the tab strip only after a tab is focused or clicked, matching the web tab list.
 private struct TabListKeyMonitor: NSViewRepresentable {
+    var scope: TabStripKeyboardScope
     var onKey: (RequestTabListKey) -> Bool
 
     func makeCoordinator() -> Coordinator {
@@ -434,11 +442,16 @@ private struct TabListKeyMonitor: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        context.coordinator.view = view
+        context.coordinator.scope = scope
         context.coordinator.install()
-        return NSView()
+        return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.view = nsView
+        context.coordinator.scope = scope
         context.coordinator.onKey = onKey
     }
 
@@ -446,13 +459,25 @@ private struct TabListKeyMonitor: NSViewRepresentable {
         coordinator.remove()
     }
 
+    @MainActor
     final class Coordinator {
         var onKey: (RequestTabListKey) -> Bool = { _ in false }
-        private var monitor: Any?
+        var scope: TabStripKeyboardScope?
+        weak var view: NSView?
+        private var keyMonitor: Any?
+        private var mouseMonitor: Any?
 
         func install() {
-            guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard keyMonitor == nil else { return }
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                let windowNumber = event.windowNumber
+                let location = event.locationInWindow
+                MainActor.assumeIsolated {
+                    self?.noteMouseDown(windowNumber: windowNumber, location: location)
+                }
+                return event
+            }
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self else { return event }
                 let blocked: NSEvent.ModifierFlags = [.command, .option, .control]
                 guard event.modifierFlags.intersection(blocked).isEmpty else { return event }
@@ -470,10 +495,24 @@ private struct TabListKeyMonitor: NSViewRepresentable {
         }
 
         func remove() {
-            if let monitor {
-                NSEvent.removeMonitor(monitor)
-                self.monitor = nil
+            if let keyMonitor {
+                NSEvent.removeMonitor(keyMonitor)
+                self.keyMonitor = nil
             }
+            if let mouseMonitor {
+                NSEvent.removeMonitor(mouseMonitor)
+                self.mouseMonitor = nil
+            }
+        }
+
+        private func noteMouseDown(windowNumber: Int, location: NSPoint) {
+            guard let scope, let view else { return }
+            guard let window = view.window, window.windowNumber == windowNumber else {
+                scope.active = false
+                return
+            }
+            let point = view.convert(location, from: nil)
+            scope.active = view.bounds.contains(point)
         }
     }
 }
