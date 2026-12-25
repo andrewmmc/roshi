@@ -248,16 +248,22 @@ struct EvalView: View {
             }
             HStack {
                 ForEach(1...5, id: \.self) { rating in
-                    Button("\(rating)") {
+                    Button {
                         model.updateEvalResult(runner.id) {
                             $0.rating = $0.rating == rating ? nil : rating
                         }
+                    } label: {
+                        Image(systemName: (result?.rating ?? 0) >= rating ? "star.fill" : "star")
+                            .foregroundStyle((result?.rating ?? 0) >= rating ? Color.yellow : Color.secondary)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(result?.rating == rating ? .accentColor : .secondary)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(L10n.string("eval.rateOutOfFive", ["value": String(rating)]))
+                    .help(L10n.string("eval.rateOutOfFive", ["value": String(rating)]))
                 }
                 Spacer(minLength: 0)
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(L10n.string("eval.starRating"))
             HStack {
                 Button(L10n.string("eval.thumbsUp")) {
                     model.updateEvalResult(runner.id) { $0.thumbs = $0.thumbs == .up ? nil : .up }

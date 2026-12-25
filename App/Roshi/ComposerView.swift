@@ -81,6 +81,7 @@ struct ComposerView: View {
                     Button(L10n.string("eval.runEval")) { model.runEval() }
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(model.evalRunning || model.evalJudging || model.evalRunners.isEmpty)
+                        .help(model.evalRunners.isEmpty ? L10n.string("eval.addRunnerHint") : "")
                 } else {
                     if model.response.isLoading {
                         Button(L10n.string("request.stop")) { model.cancelSend() }
@@ -445,10 +446,16 @@ struct ComposerView: View {
                 Text(L10n.string("request.fromProvider")).font(.caption2).foregroundStyle(.secondary)
                 ForEach(providerHeaders, id: \.key) { header in
                     HStack {
-                        TextField(L10n.string("request.customHeaderName"), text: .constant(header.key))
-                            .disabled(true)
-                        TextField(L10n.string("request.customHeaderValue"), text: .constant(header.value))
-                            .disabled(true)
+                        TextField(
+                            L10n.string("request.customHeaderName"), text: .constant(header.key),
+                            prompt: Text(L10n.string("request.headerName"))
+                        )
+                        .disabled(true)
+                        TextField(
+                            L10n.string("request.customHeaderValue"), text: .constant(header.value),
+                            prompt: Text(L10n.string("request.headerValue"))
+                        )
+                        .disabled(true)
                         Image(systemName: "lock")
                             .foregroundStyle(.secondary)
                             .help(L10n.string("request.fromProvider"))
@@ -458,10 +465,16 @@ struct ComposerView: View {
             }
             ForEach(Array(composer.snapshot.customHeaders.enumerated()), id: \.element.id) { index, _ in
                 HStack {
-                    TextField(L10n.string("request.customHeaderName"), text: headerKey(index))
-                        .disabled(composerLocked)
-                    TextField(L10n.string("request.customHeaderValue"), text: headerValue(index))
-                        .disabled(composerLocked)
+                    TextField(
+                        L10n.string("request.customHeaderName"), text: headerKey(index),
+                        prompt: Text(L10n.string("request.headerName"))
+                    )
+                    .disabled(composerLocked)
+                    TextField(
+                        L10n.string("request.customHeaderValue"), text: headerValue(index),
+                        prompt: Text(L10n.string("request.headerValue"))
+                    )
+                    .disabled(composerLocked)
                     Button(role: .destructive) {
                         composer.snapshot.customHeaders.remove(at: index)
                     } label: {

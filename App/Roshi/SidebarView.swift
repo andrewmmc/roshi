@@ -80,7 +80,13 @@ struct SidebarView: View {
                 }
                 .labelsHidden()
                 .frame(maxWidth: 120)
-                Button(L10n.string("history.filtersTitle")) { model.historyFiltersOpen = true }
+                Button {
+                    model.historyFiltersOpen = true
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease")
+                }
+                .accessibilityLabel(L10n.string("history.filter"))
+                .help(L10n.string("history.filter"))
             }
             .padding(.horizontal, 8)
             if !model.historyFilters.isDefault {
@@ -649,20 +655,20 @@ struct HistoryFiltersSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.string("history.filtersTitle")).font(.title2)
             Text(L10n.string("history.filtersDescription")).foregroundStyle(.secondary)
-            Picker(L10n.string("history.filterByProvider"), selection: $model.historyFilters.providerId) {
+            Picker(L10n.string("history.provider"), selection: $model.historyFilters.providerId) {
                 Text(L10n.string("history.allProviders")).tag("all")
                 ForEach(buildHistoryProviderOptions(model.history.entries)) { option in
                     Text(option.name).tag(option.id)
                 }
             }
-            Picker(L10n.string("history.filterByModel"), selection: $model.historyFilters.modelId) {
+            Picker(L10n.string("history.model"), selection: $model.historyFilters.modelId) {
                 Text(L10n.string("history.allModels")).tag("all")
                 ForEach(buildHistoryModelOptions(model.history.entries), id: \.self) { modelId in
                     Text(modelId).tag(modelId)
                 }
             }
             HStack {
-                Text(L10n.string("history.filterByStatusCode"))
+                Text(L10n.string("history.statusCode"))
                 Spacer()
                 Menu {
                     ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
@@ -678,13 +684,13 @@ struct HistoryFiltersSheet: View {
                 Text(L10n.string("history.dateLast7Days")).tag(HistoryDateRangeFilter.last7Days)
                 Text(L10n.string("history.dateLast30Days")).tag(HistoryDateRangeFilter.last30Days)
             }
-            Picker(L10n.string("history.filterByFolder"), selection: $model.historyFilters.collectionId) {
+            Picker(L10n.string("history.folder"), selection: $model.historyFilters.collectionId) {
                 Text(L10n.string("history.allFolders")).tag("all")
                 ForEach(model.collections.collections) { collection in
                     Text(collection.name).tag(collection.id)
                 }
             }
-            Picker(L10n.string("history.filterBySavedRequest"), selection: $model.historyFilters.savedRequestId) {
+            Picker(L10n.string("history.savedRequest"), selection: $model.historyFilters.savedRequestId) {
                 Text(L10n.string("history.allRequests")).tag("all")
                 ForEach(model.collections.savedRequests) { saved in
                     Text(saved.name).tag(saved.id)

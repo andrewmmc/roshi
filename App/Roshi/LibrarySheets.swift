@@ -13,8 +13,12 @@ struct SaveRequestSheet: View {
                         ? "collections.saveDescription" : "collections.editDescription")
             )
             .foregroundStyle(.secondary)
-            TextField(L10n.string("collections.requestNamePlaceholder"), text: $model.saveName)
-                .accessibilityLabel(L10n.string("collections.requestName"))
+            Text(L10n.string("collections.requestName")).font(.caption).foregroundStyle(.secondary)
+            TextField(
+                L10n.string("collections.requestName"), text: $model.saveName,
+                prompt: Text(L10n.string("collections.requestNamePlaceholder"))
+            )
+            .accessibilityLabel(L10n.string("collections.requestName"))
             Picker(L10n.string("collections.folder"), selection: $model.saveCollectionId) {
                 Text(L10n.string("collections.ungrouped")).tag(Optional<String>.none)
                 ForEach(model.collections.collections) { collection in
@@ -54,7 +58,12 @@ struct SaveEvalRunSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.string("eval.saveDialogTitle")).font(.title2)
             Text(L10n.string("eval.saveDialogDescription")).foregroundStyle(.secondary)
-            TextField(L10n.string("eval.runNamePlaceholder"), text: $model.evalSaveName)
+            Text(L10n.string("common.name")).font(.caption).foregroundStyle(.secondary)
+            TextField(
+                L10n.string("common.name"), text: $model.evalSaveName,
+                prompt: Text(L10n.string("eval.runNamePlaceholder"))
+            )
+            .accessibilityLabel(L10n.string("eval.runNameAria"))
             Picker(L10n.string("collections.folder"), selection: $model.evalSaveCollectionId) {
                 Text(L10n.string("collections.ungrouped")).tag(Optional<String>.none)
                 ForEach(model.evalRuns.collections) { collection in

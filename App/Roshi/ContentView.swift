@@ -90,9 +90,13 @@ struct ContentView: View {
             EnvironmentPreviewSheet(model: model)
         }
         .alert(model.namePrompt.map { L10n.string($0.titleKey) } ?? "", isPresented: namePromptPresented) {
-            TextField(L10n.string("common.name"), text: $model.nameDraft)
+            TextField(
+                model.namePrompt.map { L10n.string($0.placeholderKey) } ?? L10n.string("common.name"),
+                text: $model.nameDraft)
             Button(L10n.string("common.cancel"), role: .cancel) { model.namePrompt = nil }
-            Button(L10n.string("common.save")) { Task { await model.applyNamePrompt() } }
+            Button(model.namePrompt.map { L10n.string($0.submitKey) } ?? L10n.string("common.save")) {
+                Task { await model.applyNamePrompt() }
+            }
         }
         .alert(
             model.discardTitle,
@@ -160,6 +164,8 @@ struct ContentView: View {
                             } label: {
                                 Image(systemName: "plus")
                             }
+                            .accessibilityLabel(L10n.string("navigation.newTab"))
+                            .help(L10n.string("navigation.newTab"))
                         }
                     }
                     .frame(minWidth: 64, maxWidth: .infinity)
@@ -308,7 +314,7 @@ struct ContentView: View {
     private var selectedEnvironmentName: String {
         guard let id = model.environments.selectedEnvironmentId,
             let environment = model.environments.environments.first(where: { $0.id == id })
-        else { return "—" }
+        else { return L10n.string("environments.environment") }
         return environment.name
     }
 
