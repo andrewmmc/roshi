@@ -18,7 +18,7 @@ clear hierarchy, progressive disclosure, keyboard access, and minimal chrome.
 
 ## Phase 1 — foundations and first-request safety
 
-Status: complete in `43e305c`.
+Status: the checklist items are implemented in the native app.
 
 - [x] Remove collapsed sidebar content from keyboard and accessibility
       navigation, and restore focus to the visible sidebar control.
@@ -75,8 +75,8 @@ Status: checkpoint committed.
 
 The checks below describe the native macOS app. Browser overflow checks no longer apply.
 
-- [ ] `swift format lint --strict`, `swift test`, and a Release `xcodebuild` pass.
+- [x] `swift format lint --strict`, `swift test`, and a Release `xcodebuild` pass.
 - [ ] Each phase receives its own commit.
-- [ ] The request, settings, and response layouts stay usable at the minimum window size.
-- [ ] Keyboard checks cover setup, tab navigation, commands, and settings dismissal.
+- [x] The request, settings, and response layouts stay usable at the minimum window size.
+- [x] Keyboard checks cover setup, tab navigation, commands, and settings dismissal.
 - [ ] Final audit verifies every item above from current code and runtime state.
