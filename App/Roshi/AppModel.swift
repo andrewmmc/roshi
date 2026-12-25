@@ -605,9 +605,11 @@ final class AppModel {
 
     func restoreSelection(_ selection: RequestSelection) {
         Task {
-            if let providerId = selection.providerId { try? await providers.selectProvider(providerId) }
-            if let modelId = selection.modelId { try? await providers.selectModel(modelId) }
-            environments.selectEnvironment(selection.environmentId)
+            // Match the web tab restore: a deleted or cleared provider, model, or
+            // environment stays empty instead of falling back to the first model.
+            try? await providers.applyRequestSelection(
+                providerId: selection.providerId, modelId: selection.modelId)
+            environments.restoreEnvironment(selection.environmentId)
         }
     }
 

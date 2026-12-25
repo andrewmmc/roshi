@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Folder and save dialogs, star ratings, reset options, and header placeholders match the web app
 - Composer and eval sections use the same tabs as the web app, and settings, rename menus, and provider placeholders match the remaining web labels
 - Creating or renaming a folder or saved request now keeps the name entered in the dialog
+- Switching request tabs restores the saved provider, model, and environment, and leaves a deleted or cleared choice empty instead of selecting another model
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions
