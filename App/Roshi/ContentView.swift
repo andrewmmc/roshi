@@ -95,7 +95,10 @@ struct ContentView: View {
                 text: $model.nameDraft)
             Button(L10n.string("common.cancel"), role: .cancel) { model.namePrompt = nil }
             Button(model.namePrompt.map { L10n.string($0.submitKey) } ?? L10n.string("common.save")) {
-                Task { await model.applyNamePrompt() }
+                // Alert dismissal clears `namePrompt` before a deferred task runs, so capture both values now.
+                guard let prompt = model.namePrompt else { return }
+                let name = model.nameDraft
+                Task { await model.applyNamePrompt(prompt, name: name) }
             }
         }
         .alert(
@@ -194,7 +197,8 @@ struct ContentView: View {
 
             HStack(spacing: 8) {
                 toolbarMenu(
-                    title: selectedProviderName, accessibility: L10n.string("request.provider"), width: 120
+                    title: selectedProviderName, accessibility: L10n.string("request.selectProvider"),
+                    help: L10n.string("request.selectProvider"), width: 120
                 ) {
                     ForEach(sortProvidersByName(model.providers.providers)) { provider in
                         Button(provider.name) {
@@ -207,7 +211,9 @@ struct ContentView: View {
                     }
                 }
 
-                toolbarMenu(title: selectedModelName, accessibility: L10n.string("request.model"), width: 180) {
+                toolbarMenu(
+                    title: selectedModelName, accessibility: L10n.string("request.selectModel"), width: 180
+                ) {
                     let models = model.providers.selectedProvider?.models ?? []
                     if models.isEmpty {
                         Text(L10n.string("request.noModelsAvailable"))
@@ -226,8 +232,8 @@ struct ContentView: View {
                 }
 
                 toolbarMenu(
-                    title: selectedEnvironmentName, accessibility: L10n.string("environments.environment"),
-                    width: 120
+                    title: selectedEnvironmentName, accessibility: L10n.string("environments.select"),
+                    help: L10n.string("environments.select"), width: 120
                 ) {
                     Button("—") { model.environments.selectEnvironment(nil) }
                     if model.environments.environments.isEmpty {
@@ -319,7 +325,8 @@ struct ContentView: View {
     }
 
     private func toolbarMenu<Content: View>(
-        title: String, accessibility: String, width: CGFloat, @ViewBuilder content: () -> Content
+        title: String, accessibility: String, help: String? = nil, width: CGFloat,
+        @ViewBuilder content: () -> Content
     ) -> some View {
         Menu(content: content) {
             Text(title)
@@ -331,7 +338,7 @@ struct ContentView: View {
         .frame(width: width + 6)
         .clipped()
         .accessibilityLabel(accessibility)
-        .help(title)
+        .help(help ?? title)
     }
 
     private var namePromptPresented: Binding<Bool> {
