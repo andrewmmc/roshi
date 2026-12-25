@@ -27,12 +27,14 @@ struct ComposerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(
-                L10n.string("request.optionalSystemPrompt"), text: $composer.snapshot.systemPrompt, axis: .vertical
+                L10n.string(evalMode ? "eval.sharedSystemPrompt" : "request.optionalSystemPrompt"),
+                text: $composer.snapshot.systemPrompt, axis: .vertical
             )
             .lineLimit(2...4)
             .textFieldStyle(.roundedBorder)
             .disabled(composerLocked)
-            .accessibilityLabel(L10n.string("request.systemPrompt"))
+            .accessibilityLabel(
+                L10n.string(evalMode ? "eval.evalSystemPromptAria" : "request.systemPrompt"))
 
             ScrollViewReader { proxy in
                 ScrollView {

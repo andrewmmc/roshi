@@ -125,6 +125,7 @@ struct SidebarView: View {
                                     .foregroundStyle(entry.error == nil ? Color.primary : Color.red)
                                 HStack(spacing: 4) {
                                     Text(formatRelativeTime(entry.createdAt))
+                                        .help(L10n.formatDateTime(entry.createdAt))
                                     if let duration = entry.durationMs {
                                         Text("·")
                                         Text(L10n.string("history.duration", ["duration": String(Int(duration))]))
@@ -215,15 +216,13 @@ struct SidebarView: View {
                 }
                 ForEach(visibleCollections) { collection in
                     Section {
-                        if !collapsedFolders.contains(collection.id) {
-                            ForEach(filteredSavedRequests(in: collection.id)) { saved in
-                                savedRequestRow(saved)
-                            }
+                        if folderExpanded(collection.id, searching: !collectionQuery.isEmpty) {
+                            savedRequestFolderContents(filteredSavedRequests(in: collection.id))
                         }
                     } header: {
                         folderHeader(
                             title: collection.name, count: filteredSavedRequests(in: collection.id).count,
-                            id: collection.id)
+                            id: collection.id, searching: !collectionQuery.isEmpty)
                     }
                     .contextMenu {
                         Button(L10n.string("collections.renameFolder")) {
@@ -237,15 +236,14 @@ struct SidebarView: View {
                 }
                 if ungroupedRequestsVisible {
                     Section {
-                        if !collapsedFolders.contains("ungrouped") {
-                            ForEach(filteredSavedRequests(in: nil)) { saved in
-                                savedRequestRow(saved)
-                            }
+                        if folderExpanded("ungrouped", searching: !collectionQuery.isEmpty) {
+                            savedRequestFolderContents(filteredSavedRequests(in: nil))
                         }
                     } header: {
                         folderHeader(
                             title: L10n.string("collections.ungrouped"),
-                            count: filteredSavedRequests(in: nil).count, id: "ungrouped")
+                            count: filteredSavedRequests(in: nil).count, id: "ungrouped",
+                            searching: !collectionQuery.isEmpty)
                     }
                 }
             }
@@ -287,15 +285,13 @@ struct SidebarView: View {
                 }
                 ForEach(visibleEvalCollections) { collection in
                     Section {
-                        if !collapsedFolders.contains("eval-\(collection.id)") {
-                            ForEach(filteredEvalRuns(in: collection.id)) { record in
-                                evalRunRow(record)
-                            }
+                        if folderExpanded("eval-\(collection.id)", searching: !evalQuery.isEmpty) {
+                            evalFolderContents(filteredEvalRuns(in: collection.id))
                         }
                     } header: {
                         folderHeader(
                             title: collection.name, count: filteredEvalRuns(in: collection.id).count,
-                            id: "eval-\(collection.id)")
+                            id: "eval-\(collection.id)", searching: !evalQuery.isEmpty)
                     }
                     .contextMenu {
                         Button(L10n.string("eval.renameFolderTitle")) {
@@ -309,15 +305,13 @@ struct SidebarView: View {
                 }
                 if ungroupedEvalRunsVisible {
                     Section {
-                        if !collapsedFolders.contains("eval-ungrouped") {
-                            ForEach(filteredEvalRuns(in: nil)) { record in
-                                evalRunRow(record)
-                            }
+                        if folderExpanded("eval-ungrouped", searching: !evalQuery.isEmpty) {
+                            evalFolderContents(filteredEvalRuns(in: nil))
                         }
                     } header: {
                         folderHeader(
                             title: L10n.string("collections.ungrouped"), count: filteredEvalRuns(in: nil).count,
-                            id: "eval-ungrouped")
+                            id: "eval-ungrouped", searching: !evalQuery.isEmpty)
                     }
                 }
             }
@@ -326,6 +320,10 @@ struct SidebarView: View {
 
     private var filteredHistory: [HistoryEntry] {
         filterHistoryEntries(model.history.entries, filters: model.historyFilters)
+    }
+
+    private func folderExpanded(_ id: String, searching: Bool) -> Bool {
+        searching || !collapsedFolders.contains(id)
     }
 
     private var collectionQuery: String {
@@ -359,6 +357,32 @@ struct SidebarView: View {
             ?? L10n.string("collections.ungrouped")
         if folderName.lowercased().contains(query) { return requests }
         return requests.filter { $0.name.lowercased().contains(query) }
+    }
+
+    @ViewBuilder
+    private func savedRequestFolderContents(_ requests: [SavedRequest]) -> some View {
+        if requests.isEmpty {
+            Text(L10n.string("collections.noSavedRequests"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(requests) { saved in
+                savedRequestRow(saved)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func evalFolderContents(_ records: [EvalRunRecord]) -> some View {
+        if records.isEmpty {
+            Text(L10n.string("eval.noSavedRuns"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(records) { record in
+                evalRunRow(record)
+            }
+        }
     }
 
     private func savedRequestRow(_ saved: SavedRequest) -> some View {
@@ -487,7 +511,7 @@ struct SidebarView: View {
         }
     }
 
-    private func folderHeader(title: String, count: Int, id: String) -> some View {
+    private func folderHeader(title: String, count: Int, id: String, searching: Bool) -> some View {
         Button {
             if collapsedFolders.contains(id) {
                 collapsedFolders.remove(id)
@@ -496,7 +520,8 @@ struct SidebarView: View {
             }
         } label: {
             HStack {
-                Image(systemName: collapsedFolders.contains(id) ? "chevron.right" : "chevron.down")
+                Image(
+                    systemName: !searching && collapsedFolders.contains(id) ? "chevron.right" : "chevron.down")
                 Text(title)
                 Spacer()
                 Text("\(count)").foregroundStyle(.secondary)

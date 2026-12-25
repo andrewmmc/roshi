@@ -269,13 +269,64 @@ struct ResponseView: View {
 
     @ViewBuilder
     private func renderedMessage(_ content: String) -> some View {
-        if let markdown = try? AttributedString(
-            markdown: content,
-            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full))
-        {
-            Text(markdown).textSelection(.enabled)
-        } else {
+        markdownMessage(content, blocks: markdownBlocks(content))
+    }
+
+    @ViewBuilder
+    private func markdownMessage(_ content: String, blocks: [MarkdownBlock]) -> some View {
+        if blocks.isEmpty {
             Text(content).textSelection(.enabled)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    markdownBlock(block)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func markdownBlock(_ block: MarkdownBlock) -> some View {
+        switch block.kind {
+        case .heading(let level):
+            inlineMarkdown(block.text)
+                .font(headingFont(level))
+                .textSelection(.enabled)
+        case .paragraph:
+            inlineMarkdown(block.text).textSelection(.enabled)
+        case .unorderedItem:
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("•")
+                inlineMarkdown(block.text).textSelection(.enabled)
+            }
+        case .orderedItem(let number):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(number).")
+                inlineMarkdown(block.text).textSelection(.enabled)
+            }
+        case .code:
+            Text(block.text)
+                .font(.body.monospaced())
+                .textSelection(.enabled)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    private func inlineMarkdown(_ text: String) -> Text {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        if let parsed = try? AttributedString(markdown: text, options: options) {
+            return Text(parsed)
+        }
+        return Text(text)
+    }
+
+    private func headingFont(_ level: Int) -> Font {
+        switch level {
+        case 1: .title2.weight(.semibold)
+        case 2: .title3.weight(.semibold)
+        default: .headline
         }
     }
 
