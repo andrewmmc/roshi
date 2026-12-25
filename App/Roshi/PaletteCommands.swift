@@ -7,7 +7,7 @@ extension AppModel {
         let isEval = ui.mainView == .eval
         let sendDisabled: String?
         if isEval {
-            if evalRunning {
+            if evalRunning || evalJudging {
                 sendDisabled = L10n.string("navigation.cmdEvalRunning")
             } else if evalRunners.isEmpty {
                 sendDisabled = L10n.string("navigation.cmdNeedRunner")
@@ -22,7 +22,7 @@ extension AppModel {
 
         let cancelDisabled: String?
         if isEval {
-            cancelDisabled = evalRunning ? nil : L10n.string("navigation.cmdNoEvalRunning")
+            cancelDisabled = evalRunning || evalJudging ? nil : L10n.string("navigation.cmdNoEvalRunning")
         } else {
             cancelDisabled = response.isLoading ? nil : L10n.string("navigation.cmdNoRequestRunning")
         }
@@ -56,7 +56,8 @@ extension AppModel {
                 id: "new-request",
                 label: L10n.string(isEval ? "navigation.cmdNewEval" : "navigation.cmdNewRequest"),
                 group: L10n.string("navigation.groupActions"), keywords: ["clear", "reset", "fresh"], shortcut: "⌘⇧N",
-                disabledReason: (evalRunning || response.isLoading) ? L10n.string("navigation.cmdTaskBusy") : nil
+                disabledReason: (evalRunning || evalJudging || response.isLoading)
+                    ? L10n.string("navigation.cmdTaskBusy") : nil
             ) { self.requestNewRequest() },
         ]
 
