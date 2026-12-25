@@ -15,11 +15,43 @@ public struct MarkdownBlock: Equatable, Sendable {
 
     public var kind: Kind
     public var text: String
+    /// Nesting depth for list items. Two leading spaces, or one tab, add one level.
+    public var indent: Int
 
-    public init(kind: Kind, text: String) {
+    public init(kind: Kind, text: String, indent: Int = 0) {
         self.kind = kind
         self.text = text
+        self.indent = indent
     }
+}
+
+public enum MarkdownInline: Equatable, Sendable {
+    case text(String)
+    case image(alt: String, url: String)
+}
+
+/// Splits paragraph text so an image that shares a line with other words can still be rendered.
+public func markdownInlineSegments(_ text: String) -> [MarkdownInline] {
+    var segments: [MarkdownInline] = []
+    var index = text.startIndex
+    var textStart = index
+    while index < text.endIndex {
+        if text[index] == "!", let image = markdownImage(in: text, at: index) {
+            if textStart < index {
+                segments.append(.text(String(text[textStart..<index])))
+            }
+            segments.append(.image(alt: image.alt, url: image.url))
+            index = image.end
+            textStart = index
+            continue
+        }
+        index = text.index(after: index)
+    }
+    if textStart < text.endIndex {
+        segments.append(.text(String(text[textStart...])))
+    }
+    if segments.isEmpty { segments.append(.text(text)) }
+    return segments
 }
 
 /// Splits assistant markdown into blocks so headings, lists, quotes, tables, and code stay separate when rendered.
@@ -63,13 +95,14 @@ public func markdownBlocks(_ source: String) -> [MarkdownBlock] {
         }
         if let item = unorderedItem(line) {
             flushParagraph()
-            blocks.append(MarkdownBlock(kind: .unorderedItem, text: item))
+            blocks.append(MarkdownBlock(kind: .unorderedItem, text: item, indent: listIndent(line)))
             index += 1
             continue
         }
         if let item = orderedItem(line) {
             flushParagraph()
-            blocks.append(MarkdownBlock(kind: .orderedItem(item.number), text: item.text))
+            blocks.append(
+                MarkdownBlock(kind: .orderedItem(item.number), text: item.text, indent: listIndent(line)))
             index += 1
             continue
         }
@@ -130,6 +163,20 @@ private func heading(_ line: String) -> (level: Int, text: String)? {
     return (level, text)
 }
 
+private func listIndent(_ line: String) -> Int {
+    var width = 0
+    for character in line {
+        if character == " " {
+            width += 1
+        } else if character == "\t" {
+            width += 4
+        } else {
+            break
+        }
+    }
+    return width / 2
+}
+
 private func unorderedItem(_ line: String) -> String? {
     let trimmed = line.trimmingCharacters(in: .whitespaces)
     guard trimmed.count >= 2 else { return nil }
@@ -176,14 +223,25 @@ private func blockQuote(_ line: String) -> String? {
 
 private func markdownImage(_ line: String) -> (alt: String, url: String)? {
     let trimmed = line.trimmingCharacters(in: .whitespaces)
-    guard trimmed.hasPrefix("!["), let close = trimmed.firstIndex(of: "]") else { return nil }
-    let afterAlt = trimmed.index(after: close)
-    guard afterAlt < trimmed.endIndex, trimmed[afterAlt] == "(", trimmed.hasSuffix(")") else { return nil }
-    let alt = String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 2)..<close])
-    let urlStart = trimmed.index(after: afterAlt)
-    let url = String(trimmed[urlStart..<trimmed.index(before: trimmed.endIndex)])
-    guard !url.isEmpty, !url.contains(")") else { return nil }
-    return (alt, url)
+    guard let image = markdownImage(in: trimmed, at: trimmed.startIndex), image.end == trimmed.endIndex else {
+        return nil
+    }
+    return (image.alt, image.url)
+}
+
+private func markdownImage(in text: String, at start: String.Index) -> (alt: String, url: String, end: String.Index)? {
+    guard text[start] == "!" else { return nil }
+    let marker = text.index(after: start)
+    guard marker < text.endIndex, text[marker] == "[" else { return nil }
+    guard let close = text[marker...].firstIndex(of: "]") else { return nil }
+    let afterAlt = text.index(after: close)
+    guard afterAlt < text.endIndex, text[afterAlt] == "(" else { return nil }
+    let urlStart = text.index(after: afterAlt)
+    guard let closeParen = text[urlStart...].firstIndex(of: ")") else { return nil }
+    let alt = String(text[text.index(after: marker)..<close])
+    let url = String(text[urlStart..<closeParen])
+    guard !url.isEmpty else { return nil }
+    return (alt, url, text.index(after: closeParen))
 }
 
 private func markdownTable(_ lines: [String], start: Int) -> (text: String, next: Int)? {

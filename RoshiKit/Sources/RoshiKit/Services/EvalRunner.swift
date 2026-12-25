@@ -63,7 +63,7 @@ public struct EvalRunnerEngine: Sendable {
 
     public func run(
         runners: [EvalRunner], providers: [ProviderConfig], request: EvalSharedRequest,
-        onUpdate: @escaping @Sendable (EvalRunResult) -> Void
+        onUpdate: @escaping @Sendable (EvalRunResult) async -> Void
     ) async -> [EvalRunResult] {
         await withTaskGroup(of: (Int, EvalRunResult).self) { group in
             for (index, runner) in runners.enumerated() {
@@ -82,13 +82,13 @@ public struct EvalRunnerEngine: Sendable {
 
     private func runOne(
         runner: EvalRunner, providers: [ProviderConfig], request: EvalSharedRequest,
-        onUpdate: @escaping @Sendable (EvalRunResult) -> Void
+        onUpdate: @escaping @Sendable (EvalRunResult) async -> Void
     ) async -> EvalRunResult {
         guard let provider = providers.first(where: { $0.id == runner.providerId }) else {
             let result = EvalRunResult(
                 runnerId: runner.id, status: .error,
                 error: L10n.string("eval.providerNotFound", ["id": runner.providerId]))
-            onUpdate(result)
+            await onUpdate(result)
             return result
         }
         let model = provider.models.first { $0.id == runner.modelId }
@@ -107,7 +107,7 @@ public struct EvalRunnerEngine: Sendable {
             streamOverride: request.stream)
         let normalized = compatibility.request
         let inProgress = EvalRunResult(runnerId: runner.id, status: normalized.stream ? .streaming : .pending)
-        onUpdate(inProgress)
+        await onUpdate(inProgress)
 
         let started = Date()
         let ttft = TTFTBox()
@@ -123,7 +123,7 @@ public struct EvalRunnerEngine: Sendable {
                 streamed.value += chunk.content
                 var partial = EvalRunResult(runnerId: runner.id, status: .streaming, content: streamed.value)
                 partial.metrics.ttftMs = ttft.value
-                onUpdate(partial)
+                await onUpdate(partial)
             }
             let result = EvalRunResult(
                 runnerId: runner.id, status: sendResult.warning == nil ? .success : .partial,
@@ -131,13 +131,13 @@ public struct EvalRunnerEngine: Sendable {
                 metrics: evalMetrics(
                     response: sendResult.response, durationMs: Double(sendResult.durationMs),
                     statusCode: sendResult.statusCode, ttftMs: ttft.value, pricing: model?.pricing))
-            onUpdate(result)
+            await onUpdate(result)
             return result
         } catch is CancellationError {
             let result = EvalRunResult(
                 runnerId: runner.id, status: .cancelled, content: streamed.value, error: L10n.string("eval.cancelled"),
                 metrics: EvalMetrics(ttftMs: ttft.value))
-            onUpdate(result)
+            await onUpdate(result)
             return result
         } catch let error as RequestError {
             if let partial = error.partialResponse {
@@ -148,7 +148,7 @@ public struct EvalRunnerEngine: Sendable {
                     metrics: evalMetrics(
                         response: partial, durationMs: Double(error.durationMs), statusCode: error.status,
                         ttftMs: ttft.value, pricing: model?.pricing))
-                onUpdate(result)
+                await onUpdate(result)
                 return result
             }
             let result = EvalRunResult(
@@ -156,14 +156,14 @@ public struct EvalRunnerEngine: Sendable {
                 metrics: evalMetrics(
                     response: nil, durationMs: Double(error.durationMs), statusCode: error.status, ttftMs: ttft.value,
                     pricing: model?.pricing))
-            onUpdate(result)
+            await onUpdate(result)
             return result
         } catch {
             let result = EvalRunResult(
                 runnerId: runner.id, status: .error, content: streamed.value,
                 error: L10n.string("eval.unknownError", ["detail": error.localizedDescription]),
                 metrics: EvalMetrics(ttftMs: ttft.value))
-            onUpdate(result)
+            await onUpdate(result)
             return result
         }
     }
