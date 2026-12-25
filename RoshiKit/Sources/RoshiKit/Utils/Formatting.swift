@@ -9,6 +9,22 @@ public func historyListPreview(_ entry: HistoryEntry) -> String {
     return String(preview.prefix(80))
 }
 
+/// Keyboard commands for the request tab strip, matching the web tab list.
+public enum RequestTabListKey: Sendable {
+    case left, right, home, end
+}
+
+/// Next tab index for arrow, Home, and End navigation. Arrow keys wrap.
+public func nextRequestTabIndex(current: Int, count: Int, key: RequestTabListKey) -> Int? {
+    guard count > 0, current >= 0, current < count else { return nil }
+    switch key {
+    case .home: return 0
+    case .end: return count - 1
+    case .right: return (current + 1) % count
+    case .left: return (current - 1 + count) % count
+    }
+}
+
 /// Tab label from the first user message, matching the web tab bar.
 public func requestTabLabel(_ messages: [NormalizedMessage]) -> String {
     let text = messages.first { $0.role == .user }?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
