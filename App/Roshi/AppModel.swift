@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 @MainActor @Observable
 final class AppModel {
     let database: AppDatabase
+    private let secrets: any SecretStore
     var providers: ProviderStore
     var composer = ComposerStore()
     var response = ResponseStore()
@@ -46,16 +47,19 @@ final class AppModel {
     var historyCompareIds: [String] = []
     var historyFiltersOpen = false
     var evalCompareIds: [String] = []
+    var draftStatus: DraftPersistenceStatus = .idle
 
     private var sendTask: Task<Void, Never>?
     private var evalTask: Task<Void, Never>?
     private var persistTask: Task<Void, Never>?
+    private var persistGeneration = 0
 
     init(
         database: AppDatabase = AppDatabase(directory: AppDatabase.defaultDirectory),
         secrets: any SecretStore = KeychainSecretStore()
     ) {
         self.database = database
+        self.secrets = secrets
         providers = ProviderStore(database: database, secrets: secrets)
         history = HistoryStore(database: database)
         collections = CollectionStore(database: database)
@@ -250,15 +254,53 @@ final class AppModel {
         ui.mainView = .eval
     }
 
+    var hasComposerDraft: Bool {
+        let snapshot = composer.snapshot
+        if !snapshot.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if snapshot.messages.contains(where: {
+            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.hasAttachments
+        }) {
+            return true
+        }
+        return snapshot.customHeaders.contains {
+            !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    var compatibilityPreviewWarnings: [String] {
+        guard let provider = providers.selectedProvider else { return [] }
+        let messages = filterComposerMessages(composer.messages)
+        guard !messages.isEmpty else { return [] }
+        let compatibility = buildCompatibleRequestFromComposer(
+            composer: composer.snapshot.requestFields, messages: messages, model: providers.selectedModel,
+            provider: provider, selectedModelId: providers.selectedModelId)
+        return compatibility.blockingErrors + compatibility.warnings
+    }
+
     func persistActiveTab() {
         persistTask?.cancel()
         persistTask = nil
+        persistGeneration += 1
+        let generation = persistGeneration
+        let showDraft = hasComposerDraft
+        if showDraft { draftStatus = .saving }
         tabs.updateActive(composer: composer.snapshot, selection: currentSelection(), label: providers.selectedModelId)
-        Task { try? await tabs.persist() }
+        Task {
+            do {
+                try await tabs.persist()
+                guard generation == persistGeneration else { return }
+                draftStatus = showDraft ? .saved : .idle
+            } catch {
+                guard generation == persistGeneration else { return }
+                draftStatus = .failed
+            }
+        }
     }
 
     func schedulePersist() {
         persistTask?.cancel()
+        if hasComposerDraft { draftStatus = .saving }
         persistTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
@@ -383,6 +425,50 @@ final class AppModel {
         panel.allowedContentTypes = [UTType(filenameExtension: file.fileExtension) ?? .json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? file.contents.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    func resetProvidersOnly() async {
+        do {
+            try await providers.resetAllProviders()
+            toasts.show(L10n.string("settings.resetProvidersOnly"))
+        } catch {
+            toasts.show(error.localizedDescription)
+        }
+    }
+
+    func resetEntireApplication() async {
+        cancelSend()
+        cancelEval()
+        do {
+            try secrets.removeAll()
+            try await database.deleteEverything()
+            theme.setTheme(.system)
+            language.setLanguage(AppLanguage.detect())
+            providers = ProviderStore(database: database, secrets: secrets)
+            history = HistoryStore(database: database)
+            collections = CollectionStore(database: database)
+            environments = EnvironmentStore(database: database)
+            evalRuns = EvalRunsStore(database: database)
+            proxy = ProxyStore(database: database)
+            tabs = TabStore(database: database)
+            catalog = ModelCatalogStore(api: ModelsAPI(database: database))
+            composer.reset()
+            response.reset()
+            historyFilters = HistoryFilters()
+            evalRunners = []
+            evalResults = [:]
+            judgeResult = nil
+            evalCompareIds = []
+            historyCompareMode = false
+            historyCompareIds = []
+            draftStatus = .idle
+            loadError = nil
+            await bootstrap()
+            if let tab = tabs.activeTab { composer.apply(tab.composer) }
+            toasts.show(L10n.string("settings.resetEntireApplication"))
+        } catch {
+            loadError = error.localizedDescription
+        }
     }
 
     func importProviders() {
@@ -512,6 +598,10 @@ final class AppModel {
 enum ResponseTab: String, CaseIterable, Identifiable {
     case chat, raw, headers, code
     var id: String { rawValue }
+}
+
+enum DraftPersistenceStatus: Equatable {
+    case idle, saving, saved, failed
 }
 
 enum NamePrompt: Identifiable, Equatable {

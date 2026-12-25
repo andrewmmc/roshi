@@ -3,23 +3,71 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: AppModel
+    @SwiftUI.Environment(\.dismiss) private var dismiss
+    @State private var confirmReset: ResetKind?
+    @State private var resetPrompt: ResetKind = .providers
 
     var body: some View {
-        TabView(selection: $model.ui.settingsPage) {
-            general.tabItem { Text(L10n.string("settings.general")) }.tag(SettingsPage.general)
-            proxy.tabItem { Text(L10n.string("settings.proxy")) }.tag(SettingsPage.proxy)
-            providers.tabItem { Text(L10n.string("settings.providers")) }.tag(SettingsPage.providers)
-            environments.tabItem { Text(L10n.string("settings.environments")) }.tag(SettingsPage.environments)
-            models.tabItem { Text(L10n.string("settings.models")) }.tag(SettingsPage.models)
+        VStack(spacing: 0) {
+            TabView(selection: $model.ui.settingsPage) {
+                general.tabItem { Text(L10n.string("settings.general")) }.tag(SettingsPage.general)
+                proxy.tabItem { Text(L10n.string("settings.proxy")) }.tag(SettingsPage.proxy)
+                providers.tabItem { Text(L10n.string("settings.providers")) }.tag(SettingsPage.providers)
+                environments.tabItem { Text(L10n.string("settings.environments")) }.tag(SettingsPage.environments)
+                models.tabItem { Text(L10n.string("settings.models")) }.tag(SettingsPage.models)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            Divider()
+            HStack {
+                Spacer()
+                Button(L10n.string("common.close")) {
+                    model.ui.settingsOpen = false
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
         }
-        .padding()
+        .padding(.top, 8)
+        .confirmationDialog(
+            resetPrompt == .all
+                ? L10n.string("settings.resetEntireApplicationQuestion")
+                : L10n.string("settings.resetProvidersQuestion"),
+            isPresented: Binding(
+                get: { confirmReset != nil },
+                set: { if !$0 { confirmReset = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(L10n.string("common.reset"), role: .destructive) {
+                let kind = resetPrompt
+                confirmReset = nil
+                Task {
+                    if kind == .all {
+                        await model.resetEntireApplication()
+                    } else {
+                        await model.resetProvidersOnly()
+                    }
+                }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) { confirmReset = nil }
+        } message: {
+            Text(
+                resetPrompt == .all
+                    ? L10n.string("settings.resetEntireApplicationWarning")
+                    : L10n.string("settings.resetProvidersWarning"))
+        }
     }
 
     private var general: some View {
         Form {
+            Section {
+                Text(L10n.string("settings.configurePreferences"))
+                    .foregroundStyle(.secondary)
+            }
             Picker(L10n.string("settings.appearance"), selection: themeBinding) {
-                Text("System").tag(ThemePreference.system)
-                Text("Light").tag(ThemePreference.light)
+                Text(L10n.string("settings.themeSystem")).tag(ThemePreference.system)
+                Text(L10n.string("settings.themeLight")).tag(ThemePreference.light)
                 Text(L10n.string("settings.darkMode")).tag(ThemePreference.dark)
             }
             Picker(L10n.string("settings.language"), selection: languageBinding) {
@@ -27,45 +75,73 @@ struct SettingsView: View {
                     Text(language.displayName).tag(language)
                 }
             }
-            Button(L10n.string("settings.resetProvidersOnly")) {
-                Task { try? await model.providers.resetAllProviders() }
+            Text(L10n.string("settings.languageDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Section {
+                Text(L10n.string("settings.resetApplicationDescription"))
+                    .foregroundStyle(.secondary)
+                Button(L10n.string("settings.resetProvidersOnly")) { presentReset(.providers) }
+                Button(L10n.string("settings.resetEntireApplication"), role: .destructive) { presentReset(.all) }
+            } header: {
+                Text(L10n.string("settings.resetApplication"))
             }
         }
+        .formStyle(.grouped)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var proxy: some View {
         Form {
             TextField("HTTP", text: proxyBinding(\.httpProxy))
+            Text(L10n.string("settings.httpProxyDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             TextField("HTTPS", text: proxyBinding(\.httpsProxy))
-            TextField("No proxy", text: proxyBinding(\.noProxy))
-            Button(L10n.string("common.save")) {
+            Text(L10n.string("settings.httpsProxyDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField(L10n.string("settings.noProxy"), text: proxyBinding(\.noProxy))
+            Text(L10n.string("settings.noProxyDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button(L10n.string("settings.saveProxySettings")) {
                 Task { try? await model.proxy.save(model.proxy.config) }
             }
         }
+        .formStyle(.grouped)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var providers: some View {
-        HSplitView {
-            List(model.providers.providers) { provider in
-                Button(provider.name) { model.ui.settingsProviderId = provider.id }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button(L10n.string("common.exportJson")) {
+                    if let file = try? providersExportFile(model.providers.providers) { model.export(file) }
+                }
+                Button(L10n.string("common.import")) { model.importProviders() }
+                Button(L10n.string("common.add")) {
+                    Task { _ = try? await model.providers.addProvider(createCustomProviderTemplate()) }
+                }
+                Spacer()
             }
-            .frame(minWidth: 180)
-            if let id = model.ui.settingsProviderId ?? model.providers.selectedProviderId,
-                let provider = model.providers.providers.first(where: { $0.id == id })
-            {
-                ProviderEditor(model: model, provider: provider)
-                    .id(provider.id)
+            HSplitView {
+                List(model.providers.providers) { provider in
+                    Button(provider.name) { model.ui.settingsProviderId = provider.id }
+                }
+                .frame(minWidth: 180, maxHeight: .infinity, alignment: .top)
+                if let id = model.ui.settingsProviderId ?? model.providers.selectedProviderId,
+                    let provider = model.providers.providers.first(where: { $0.id == id })
+                {
+                    ProviderEditor(model: model, provider: provider)
+                        .id(provider.id)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .toolbar {
-            Button(L10n.string("common.exportJson")) {
-                if let file = try? providersExportFile(model.providers.providers) { model.export(file) }
-            }
-            Button("Import") { model.importProviders() }
-            Button(L10n.string("common.add")) {
-                Task { _ = try? await model.providers.addProvider(createCustomProviderTemplate()) }
-            }
-        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var environments: some View {
@@ -77,6 +153,7 @@ struct SettingsView: View {
                 EnvironmentEditor(model: model, environment: environment)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var models: some View {
@@ -118,6 +195,8 @@ struct SettingsView: View {
                 }
             }
         }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var marketProviders: [ProviderConfig] {
@@ -131,6 +210,13 @@ struct SettingsView: View {
             .filter { item in
                 !model.modelMarketAddedOnly || provider.models.contains(where: { $0.id == item.id })
             }
+    }
+
+    private enum ResetKind { case all, providers }
+
+    private func presentReset(_ kind: ResetKind) {
+        resetPrompt = kind
+        confirmReset = kind
     }
 
     private var themeBinding: Binding<ThemePreference> {
@@ -252,7 +338,7 @@ struct ProviderEditor: View {
             headers = recordToHeaders(provider.customHeaders ?? OrderedHeaders())
             if model.ui.settingsProviderFocusApiKey { apiKeyFocused = true }
         }
-        .frame(minWidth: 560)
+        .frame(minWidth: 560, maxHeight: .infinity, alignment: .top)
         .padding()
     }
 }
@@ -268,9 +354,14 @@ struct EnvironmentEditor: View {
             TextField(L10n.string("common.name"), text: $name)
             ForEach(Array(variables.enumerated()), id: \.element.id) { index, _ in
                 HStack {
-                    TextField("Key", text: $variables[index].key)
-                    TextField("Value", text: $variables[index].value)
+                    TextField(L10n.string("environments.key"), text: $variables[index].key)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 160, maxWidth: .infinity)
+                    TextField(L10n.string("common.value"), text: $variables[index].value)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 160, maxWidth: .infinity)
                 }
+                .frame(maxWidth: .infinity)
             }
             HStack {
                 Button(L10n.string("common.add")) {
@@ -287,6 +378,7 @@ struct EnvironmentEditor: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             name = environment.name
             variables = environment.variables

@@ -8,11 +8,12 @@ struct RoshiApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(model: model)
-                .frame(minWidth: 980, minHeight: 640)
+                .frame(minWidth: 1120, minHeight: 640)
                 .preferredColorScheme(colorScheme)
                 .task { await model.bootstrap() }
         }
         .defaultSize(width: 1280, height: 840)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button(L10n.string("navigation.newTab")) { model.addTab() }
@@ -56,7 +57,7 @@ struct RoshiApp: App {
 
         Settings {
             SettingsView(model: model)
-                .frame(minWidth: 980, idealWidth: 1040, minHeight: 680, idealHeight: 720)
+                .frame(minWidth: 900, idealWidth: 1040, minHeight: 560, idealHeight: 640)
         }
     }
 

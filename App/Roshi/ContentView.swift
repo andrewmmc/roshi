@@ -12,22 +12,26 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 toolbar
                 Divider()
-                FirstRunChecklist(model: model)
+                requestBanner
+                if model.compatibilityPreviewWarnings.isEmpty {
+                    FirstRunChecklist(model: model)
+                }
                 if model.ui.mainView == .eval {
                     EvalView(model: model)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     HSplitView {
                         ComposerView(model: model)
-                            .frame(minWidth: 360)
+                            .frame(minWidth: 280)
                         ResponseView(model: model)
-                            .frame(minWidth: 360)
+                            .frame(minWidth: 280)
                     }
                 }
             }
         }
         .sheet(isPresented: $model.ui.settingsOpen) {
             SettingsView(model: model)
-                .frame(minWidth: 980, idealWidth: 1040, minHeight: 680, idealHeight: 720)
+                .frame(minWidth: 900, idealWidth: 1040, minHeight: 560, idealHeight: 640)
         }
         .sheet(isPresented: $model.ui.commandPaletteOpen) {
             CommandPaletteView(model: model)
@@ -70,94 +74,166 @@ struct ContentView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 8) {
-            Picker("", selection: $model.ui.mainView) {
-                Text(L10n.string("navigation.request")).tag(MainView.request)
-                Text(L10n.string("navigation.eval")).tag(MainView.eval)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 180)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Picker("", selection: $model.ui.mainView) {
+                    Text(L10n.string("navigation.request")).tag(MainView.request)
+                    Text(L10n.string("navigation.eval")).tag(MainView.eval)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 136)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(model.tabs.tabs) { tab in
-                        Button(tab.label.isEmpty ? L10n.string("navigation.newTab") : tab.label) {
-                            model.selectTab(tab.id)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(model.tabs.tabs) { tab in
+                            Button(tab.label.isEmpty ? L10n.string("navigation.newTab") : tab.label) {
+                                model.selectTab(tab.id)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
+                            .contextMenu {
+                                Button(L10n.string("common.delete")) { model.closeTab(tab.id) }
+                            }
                         }
-                        .buttonStyle(.bordered)
-                        .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
-                        .contextMenu {
-                            Button(L10n.string("common.delete")) { model.closeTab(tab.id) }
+                        Button {
+                            model.addTab()
+                        } label: {
+                            Image(systemName: "plus")
                         }
                     }
-                    Button {
-                        model.addTab()
-                    } label: {
-                        Image(systemName: "plus")
+                }
+                .frame(minWidth: 64, maxWidth: .infinity)
+                .layoutPriority(-1)
+
+                Button(L10n.string("common.save")) { model.beginSaveRequest() }
+                    .layoutPriority(1)
+                Button {
+                    model.ui.settingsOpen = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel(L10n.string("settings.title"))
+                .help(L10n.string("settings.title"))
+                .layoutPriority(1)
+            }
+
+            HStack(spacing: 8) {
+                toolbarMenu(
+                    title: selectedProviderName, accessibility: L10n.string("request.provider"), width: 120
+                ) {
+                    ForEach(model.providers.providers) { provider in
+                        Button(provider.name) {
+                            Task { try? await model.providers.selectProvider(provider.id) }
+                        }
                     }
                 }
-            }
 
-            Spacer()
-
-            Picker(L10n.string("request.provider"), selection: providerBinding) {
-                ForEach(model.providers.providers) { provider in
-                    Text(provider.name).tag(Optional(provider.id))
+                toolbarMenu(title: selectedModelName, accessibility: L10n.string("request.model"), width: 180) {
+                    ForEach(model.providers.selectedProvider?.models ?? []) { item in
+                        Button(item.displayName.isEmpty ? item.id : item.displayName) {
+                            Task { try? await model.providers.selectModel(item.id) }
+                        }
+                    }
                 }
-            }
-            .frame(maxWidth: 180)
 
-            Picker(L10n.string("request.model"), selection: modelBinding) {
-                ForEach(model.providers.selectedProvider?.models ?? []) { item in
-                    Text(item.displayName.isEmpty ? item.id : item.displayName).tag(Optional(item.id))
+                toolbarMenu(
+                    title: selectedEnvironmentName, accessibility: L10n.string("environments.environment"),
+                    width: 120
+                ) {
+                    Button("—") { model.environments.selectEnvironment(nil) }
+                    ForEach(model.environments.environments) { environment in
+                        Button(environment.name) { model.environments.selectEnvironment(environment.id) }
+                    }
                 }
-            }
-            .frame(maxWidth: 220)
 
-            Picker(L10n.string("environments.environment"), selection: environmentBinding) {
-                Text("—").tag(Optional<String>.none)
-                ForEach(model.environments.environments) { environment in
-                    Text(environment.name).tag(Optional(environment.id))
+                Button {
+                    model.environmentPreviewOpen = true
+                } label: {
+                    Image(systemName: "eye")
                 }
-            }
-            .frame(maxWidth: 160)
-            Button {
-                model.environmentPreviewOpen = true
-            } label: {
-                Image(systemName: "eye")
-            }
-            .help(L10n.string("environments.previewTooltip"))
+                .help(L10n.string("environments.previewTooltip"))
+                .accessibilityLabel(L10n.string("environments.previewTooltip"))
 
-            Button(L10n.string("common.save")) { model.beginSaveRequest() }
-            Button {
-                model.ui.settingsOpen = true
-            } label: {
-                Image(systemName: "gearshape")
+                draftStatusLabel
+                Spacer(minLength: 0)
             }
         }
-        .padding(8)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
     }
 
-    private var providerBinding: Binding<String?> {
-        Binding(
-            get: { model.providers.selectedProviderId },
-            set: { id in Task { try? await model.providers.selectProvider(id) } })
+    @ViewBuilder
+    private var requestBanner: some View {
+        let warnings = model.compatibilityPreviewWarnings
+        if !warnings.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.string("request.settingsOmitted")).font(.callout.weight(.semibold))
+                ForEach(warnings, id: \.self) { warning in
+                    Text(warning).font(.caption)
+                }
+            }
+            .foregroundStyle(.orange)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Divider()
+        }
     }
 
-    private var modelBinding: Binding<String?> {
-        Binding(
-            get: { model.providers.selectedModelId },
-            set: { id in Task { try? await model.providers.selectModel(id) } })
+    @ViewBuilder
+    private var draftStatusLabel: some View {
+        if model.hasComposerDraft {
+            let key: String = {
+                switch model.draftStatus {
+                case .saving: "request.draftSaving"
+                case .failed: "request.draftError"
+                case .saved, .idle: "request.draftSaved"
+                }
+            }()
+            Text(L10n.string(key))
+                .font(.caption)
+                .foregroundStyle(model.draftStatus == .failed ? Color.red : Color.secondary)
+                .help(
+                    L10n.string(
+                        model.draftStatus == .failed ? "request.draftErrorTitle" : "request.draftSavedTitle"))
+        }
+    }
+
+    private var selectedProviderName: String {
+        model.providers.selectedProvider?.name ?? L10n.string("request.provider")
+    }
+
+    private var selectedModelName: String {
+        guard let item = model.providers.selectedModel else { return L10n.string("request.model") }
+        return item.displayName.isEmpty ? item.id : item.displayName
+    }
+
+    private var selectedEnvironmentName: String {
+        guard let id = model.environments.selectedEnvironmentId,
+            let environment = model.environments.environments.first(where: { $0.id == id })
+        else { return "—" }
+        return environment.name
+    }
+
+    private func toolbarMenu<Content: View>(
+        title: String, accessibility: String, width: CGFloat, @ViewBuilder content: () -> Content
+    ) -> some View {
+        Menu(content: content) {
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: width, alignment: .leading)
+        }
+        .menuStyle(.borderlessButton)
+        .frame(width: width + 6)
+        .clipped()
+        .accessibilityLabel(accessibility)
+        .help(title)
     }
 
     private var namePromptPresented: Binding<Bool> {
         Binding(get: { model.namePrompt != nil }, set: { if !$0 { model.namePrompt = nil } })
-    }
-
-    private var environmentBinding: Binding<String?> {
-        Binding(
-            get: { model.environments.selectedEnvironmentId },
-            set: { model.environments.selectEnvironment($0) })
     }
 }
 

@@ -32,8 +32,8 @@ Status: complete in `43e305c`.
 
 ## Phase 2 — simpler setup and configuration
 
-Status: checkpoint committed; compact browser verification remains open under
-the completion gates.
+Status: checkpoint committed. Native settings layout is covered by the
+completion gates below.
 
 - [x] Put the API key and essential provider identity first.
 - [x] Move protocol, endpoint, authentication, and custom-header fields behind
@@ -73,9 +73,10 @@ Status: checkpoint committed.
 
 ## Completion gates
 
-- [ ] Typecheck, full test suite, and lint pass after every phase.
+The checks below describe the native macOS app. Browser overflow checks no longer apply.
+
+- [ ] `swift format lint --strict`, `swift test`, and a Release `xcodebuild` pass.
 - [ ] Each phase receives its own commit.
-- [ ] Desktop and compact-width browser checks show no horizontal overflow.
-- [ ] Keyboard-only checks cover setup, tab navigation, commands, and sidebar
-      collapse/restore.
+- [ ] The request, settings, and response layouts stay usable at the minimum window size.
+- [ ] Keyboard checks cover setup, tab navigation, commands, and settings dismissal.
 - [ ] Final audit verifies every item above from current code and runtime state.

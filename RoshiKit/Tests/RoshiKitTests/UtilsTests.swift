@@ -166,4 +166,29 @@ import Testing
         #expect(count > 0)
         #expect(estimateTokenCount(messages: [], systemPrompt: "") == 0)
     }
+
+    @Test func modelCompatibilitySummaryReportsUnknownAndSupportedCapabilities() {
+        let unknown = buildModelCompatibilitySummary(nil)
+        #expect(unknown.count == 5)
+        #expect(unknown.allSatisfy { $0.valueKey == "common.unknown" })
+
+        let capabilities = resolveModelCapabilities(provider(), modelId: "gpt-4o")
+        let summary = buildModelCompatibilitySummary(capabilities)
+        #expect(
+            summary.map(\.labelKey) == [
+                "request.paramLabelStream", "request.paramLabelImages", "request.thinking", "request.paramLabelContext",
+                "request.paramLabelMaxOutput",
+            ])
+        #expect(summary[0].valueKey == (capabilities.streaming ? "request.supported" : "request.notSupported"))
+        #expect(
+            summary[1].supported == capabilities.inputModalities.contains(.image))
+        #expect(
+            summary[2].supported
+                == (capabilities.params.thinking != nil || capabilities.params.effort != nil))
+        if let context = capabilities.tokenLimits?.context {
+            #expect(summary[3].value == context.formatted(.number.grouping(.automatic)))
+        } else {
+            #expect(summary[3].value == nil)
+        }
+    }
 }
