@@ -226,6 +226,13 @@ struct AboutDialog: View {
 
     private var versionLine: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        return version.isEmpty ? L10n.string("about.appName") : "\(L10n.string("about.appName")) v\(version)"
+        let name = L10n.string("about.appName")
+        guard !version.isEmpty else { return name }
+        let commit =
+            Bundle.main.url(forResource: "RoshiGitCommit", withExtension: "txt")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if commit.isEmpty { return "\(name) v\(version)" }
+        return "\(name) v\(version) (\(commit))"
     }
 }
