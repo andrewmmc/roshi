@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Request tabs are labeled from the first user prompt, history and saved requests show provider, model, and preview details, and the model market keeps added models that are no longer in the catalog
 - Unsupported composer parameters stay visible with the reason they are disabled, and response chat follows a stream and can copy each message
 - Eval mode shows only saved runs, eval requests omit thinking and effort, missing environment variables name the placeholders, and response headers, empty lists, and composer roles match the web app
+- Request and eval saves stay disabled until there is something to keep, a finished eval run stays unsaved until it is named, opening Eval no longer copies the request prompt, and history compare clicks only select entries
+- Eval runs can be saved before they start, generated snippets keep environment placeholders and redact query API keys, and HTTP errors show the provider message
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

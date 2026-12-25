@@ -11,41 +11,52 @@ struct EvalView: View {
             ComposerView(model: model, composer: model.evalComposer)
                 .frame(minWidth: 280)
             VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.string("eval.runnersHint"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                HStack {
-                    Picker(L10n.string("request.provider"), selection: $runnerProviderId) {
-                        ForEach(sortProvidersByName(model.providers.providers)) { provider in
-                            Text(provider.name).tag(provider.id)
+                if model.providers.providers.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L10n.string("eval.noProvidersTitle"))
+                            .font(.callout.weight(.medium))
+                        Button(L10n.string("eval.addApiKey")) {
+                            model.ui.openProviderSettings(providerId: nil, focusApiKey: true)
                         }
                     }
-                    .labelsHidden()
-                    .frame(minWidth: 120, maxWidth: 180)
-                    .disabled(model.evalRunning)
-                    Picker(L10n.string("request.model"), selection: $runnerModelId) {
-                        ForEach(runnerModels) { item in
-                            Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
+                } else {
+                    Text(L10n.string("eval.runnersHint"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack {
+                        Picker(L10n.string("request.provider"), selection: $runnerProviderId) {
+                            ForEach(sortProvidersByName(model.providers.providers)) { provider in
+                                Text(provider.name).tag(provider.id)
+                            }
                         }
+                        .labelsHidden()
+                        .frame(minWidth: 120, maxWidth: 180)
+                        .disabled(model.evalRunning)
+                        Picker(L10n.string("request.model"), selection: $runnerModelId) {
+                            ForEach(runnerModels) { item in
+                                Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(minWidth: 140, maxWidth: .infinity)
+                        .disabled(model.evalRunning)
+                        Menu {
+                            Button(L10n.string("request.addProvider")) {
+                                model.ui.setSettingsOpen(true, page: .providers)
+                            }
+                            Button(L10n.string("request.browseModels")) {
+                                model.ui.openModelMarket(
+                                    providerId: runnerProviderId.isEmpty ? nil : runnerProviderId)
+                            }
+                            .disabled(runnerProviderId.isEmpty)
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .disabled(model.evalRunning)
+                        Spacer(minLength: 0)
                     }
-                    .labelsHidden()
-                    .frame(minWidth: 140, maxWidth: .infinity)
-                    .disabled(model.evalRunning)
-                    Menu {
-                        Button(L10n.string("request.addProvider")) {
-                            model.ui.setSettingsOpen(true, page: .providers)
-                        }
-                        Button(L10n.string("request.browseModels")) {
-                            model.ui.openModelMarket(providerId: runnerProviderId.isEmpty ? nil : runnerProviderId)
-                        }
-                        .disabled(runnerProviderId.isEmpty)
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .disabled(model.evalRunning)
-                    Spacer(minLength: 0)
                 }
                 HStack {
                     Button(L10n.string("eval.addRunner")) {
@@ -53,7 +64,7 @@ struct EvalView: View {
                     }
                     .disabled(runnerProviderId.isEmpty || runnerModelId.isEmpty || model.evalRunning)
                     if model.evalRunning {
-                        Button(L10n.string("common.cancel")) { model.cancelEval() }
+                        Button(L10n.string("eval.stopAll")) { model.cancelEval() }
                     } else {
                         Button(L10n.string("eval.runEval")) { model.runEval() }
                             .disabled(model.evalRunners.isEmpty)
@@ -70,6 +81,11 @@ struct EvalView: View {
                 if let evalError = model.evalError {
                     Text(evalError).font(.caption).foregroundStyle(.red)
                 }
+                if model.evalRunners.isEmpty {
+                    Text(L10n.string("eval.noRunnersHint"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 List {
                     ForEach(model.evalRunners) { runner in
                         HStack {
@@ -84,8 +100,17 @@ struct EvalView: View {
                 }
                 .frame(maxHeight: 140)
 
-                Toggle(L10n.string("eval.enableJudge"), isOn: $model.judgeConfig.enabled)
-                    .disabled(model.evalRunning)
+                Text(L10n.string("eval.judgeDescription"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Toggle(L10n.string("eval.enableJudge"), isOn: $model.judgeConfig.enabled)
+                        .disabled(model.evalRunning)
+                    Text(L10n.string("eval.judgeHint"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if model.judgeConfig.enabled {
                     HStack {
                         Picker(L10n.string("eval.judgeProvider"), selection: judgeProviderBinding) {
@@ -200,9 +225,15 @@ struct EvalView: View {
                 Text(warning).font(.caption).foregroundStyle(.orange)
             }
             ScrollView {
-                Text(result?.content ?? "")
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if (result?.content ?? "").isEmpty, result?.error == nil {
+                    Text(L10n.string("eval.waitingForResponse"))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text(result?.content ?? "")
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .frame(maxHeight: 220)
             if let error = result?.error, result?.status != .partial {
@@ -248,9 +279,9 @@ struct EvalView: View {
             if let metrics = result?.metrics {
                 Text(
                     [
-                        metrics.durationMs.map { "\(Int($0)) ms" },
-                        metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(Int($0)) ms" },
-                        metrics.tokensPerSec.map { String(format: "%.1f tok/s", $0) },
+                        metrics.durationMs.map { durationMetric($0) },
+                        metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(durationMetric($0))" },
+                        metrics.tokensPerSec.map { tokensPerSecondMetric($0) },
                         metrics.promptTokens.map { "\($0) in" },
                         metrics.completionTokens.map { "\($0) out" },
                         formatCostUsd(metrics.costUsd),
@@ -327,10 +358,16 @@ struct EvalView: View {
             }
             .padding(.top, 8)
         } else {
-            Text(
-                model.evalCompareIds.isEmpty
-                    ? L10n.string("eval.selectTwoResults") : L10n.string("eval.selectOneMoreResult")
-            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    model.evalCompareIds.isEmpty
+                        ? L10n.string("eval.selectTwoResults") : L10n.string("eval.selectOneMoreResult")
+                )
+                Text(
+                    model.evalCompareIds.isEmpty
+                        ? L10n.string("eval.compareHint") : L10n.string("eval.compareHintMore")
+                )
+            }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -343,6 +380,18 @@ struct EvalView: View {
             Text(right)
         }
         .font(.caption.monospaced())
+    }
+
+    private func durationMetric(_ value: Double) -> String {
+        if value >= 10_000 {
+            return L10n.string("eval.durationSeconds", ["value": String(format: "%.1f", value / 1000)])
+        }
+        return L10n.string("eval.durationMilliseconds", ["value": String(Int(value))])
+    }
+
+    private func tokensPerSecondMetric(_ value: Double) -> String {
+        let formatted = value >= 100 ? String(format: "%.0f", value) : String(format: "%.1f", value)
+        return L10n.string("eval.tokensPerSecond", ["value": formatted])
     }
 
     private func durationLabel(_ value: Double?) -> String {
