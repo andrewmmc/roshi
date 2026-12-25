@@ -1,5 +1,95 @@
 import Foundation
 
+public func historyListPreview(_ entry: HistoryEntry) -> String {
+    let lastUser = entry.request.messages.reversed().first {
+        $0.role == .user && !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    let preview = lastUser?.content ?? ""
+    if preview.isEmpty { return L10n.string("history.noMessage") }
+    return String(preview.prefix(80))
+}
+
+/// Tab label from the first user message, matching the web tab bar.
+public func requestTabLabel(_ messages: [NormalizedMessage]) -> String {
+    let text = messages.first { $0.role == .user }?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if text.isEmpty { return L10n.string("navigation.cmdNewRequest") }
+    if text.count > 22 {
+        let clipped = String(text.prefix(22))
+        let trimmed = clipped.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+        return trimmed + "…"
+    }
+    return text
+}
+
+public func savedRequestPreview(_ saved: SavedRequest) -> String {
+    if let content = saved.request.messages.first(where: { $0.role == .user })?.content, !content.isEmpty {
+        return content
+    }
+    if !saved.request.systemPrompt.isEmpty { return saved.request.systemPrompt }
+    return L10n.string("collections.noPromptText")
+}
+
+public func providerConfigurationSummary(_ provider: ProviderConfig) -> String {
+    let builtin = builtinProviders.first { $0.name == provider.name }
+    let modelCount = provider.models.count
+    let modelsLabel =
+        modelCount == 0
+        ? L10n.string("providers.noModelsAdded")
+        : L10n.string(
+            modelCount == 1 ? "providers.modelCountSingular" : "providers.modelCountPlural",
+            ["count": String(modelCount)])
+    var parts = [
+        modelsLabel,
+        provider.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? L10n.string("providers.noApiKey") : L10n.string("providers.apiKeyConfigured"),
+    ]
+    if provider.customHeaders?.isEmpty == false {
+        parts.append(L10n.string("providers.customHeadersConfigured"))
+    }
+    if let builtin,
+        provider.endpoints.chat != builtin.endpoints.chat || provider.endpoints.responses != builtin.endpoints.responses
+    {
+        parts.append(L10n.string("providers.customEndpointConfigured"))
+    }
+    if let builtin, provider.baseUrl != builtin.baseUrl {
+        parts.append(L10n.string("providers.customBaseUrlConfigured"))
+    }
+    return parts.joined(separator: " · ")
+}
+
+/// Models listed in the market. Added-only uses the provider's saved models, including ones dropped from the catalog.
+public func marketModels(
+    provider: ProviderConfig, catalog: [ProviderModel], addedOnly: Bool, query: String
+) -> [ProviderModel] {
+    let source = addedOnly || !provider.isBuiltIn ? provider.models : catalog
+    return filterModelsBySearch(source, query: query)
+}
+
+public func classifiedTransportError(_ error: Error) -> (message: String, detail: String)? {
+    let nsError = error as NSError
+    let message = error.localizedDescription
+    if nsError.domain == NSURLErrorDomain, nsError.code == URLError.timedOut.rawValue {
+        return (L10n.string("request.timedOut"), L10n.string("request.timeoutDetail"))
+    }
+    let networkCodes: Set<Int> = [
+        URLError.notConnectedToInternet.rawValue, URLError.networkConnectionLost.rawValue,
+        URLError.cannotFindHost.rawValue, URLError.cannotConnectToHost.rawValue, URLError.dnsLookupFailed.rawValue,
+        URLError.secureConnectionFailed.rawValue,
+    ]
+    let lowered = message.lowercased()
+    let likelyNetwork =
+        (nsError.domain == NSURLErrorDomain && networkCodes.contains(nsError.code))
+        || ["network connection was lost", "could not connect", "hostname could not be found", "not connected"]
+            .contains { lowered.contains($0) }
+    if likelyNetwork {
+        return (
+            L10n.string("request.networkError"),
+            [message, L10n.string("request.networkErrorDetail")].joined(separator: " ")
+        )
+    }
+    return nil
+}
+
 public func formatCount(_ n: Int) -> String {
     if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1_000_000) }
     if n >= 1_000 { return String(format: "%.1fk", Double(n) / 1_000) }

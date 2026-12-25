@@ -9,18 +9,29 @@ private enum RawInspectorTab: String, CaseIterable {
 struct ResponseView: View {
     @Bindable var model: AppModel
     @State private var rawTab: RawInspectorTab = .response
+    @State private var headerTab: RawInspectorTab = .response
+    @State private var followStream = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                Picker("", selection: $model.responseTab) {
-                    Text(L10n.string("response.chat")).tag(ResponseTab.chat)
-                    Text(L10n.string("response.body")).tag(ResponseTab.raw)
-                    Text(L10n.string("response.headers")).tag(ResponseTab.headers)
-                    Text(L10n.string("response.code")).tag(ResponseTab.code)
+                HStack {
+                    Picker("", selection: $model.responseTab) {
+                        Text(L10n.string("response.chat")).tag(ResponseTab.chat)
+                        Text(L10n.string("response.body")).tag(ResponseTab.raw)
+                        Text(L10n.string("response.headers")).tag(ResponseTab.headers)
+                        Text(L10n.string("response.code")).tag(ResponseTab.code)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    if let status = responseStatusLabel {
+                        Text(status)
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: Capsule())
+                    }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
                 HStack {
                     Spacer(minLength: 0)
                     Button(L10n.string("common.copyToClipboard")) { model.copyActiveResponse() }
@@ -28,9 +39,29 @@ struct ResponseView: View {
                 }
             }
 
-            if let error = model.response.error {
+            if chatTranscript.interrupted {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.string("response.responseInterrupted")).font(.callout.weight(.medium))
+                    if let detail = model.response.errorDetail {
+                        Text(detail).font(.caption).textSelection(.enabled)
+                    }
+                    if let raw = model.response.rawResponse {
+                        Text(raw.prettyPrinted())
+                            .font(.system(.caption2, design: .monospaced))
+                            .textSelection(.enabled)
+                            .lineLimit(8)
+                    }
+                }
+                .foregroundStyle(.orange)
+            } else if let error = model.response.error {
                 Text(error).foregroundStyle(.red)
                 if let detail = model.response.errorDetail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                if let raw = model.response.rawResponse {
+                    Text(raw.prettyPrinted())
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                        .lineLimit(8)
+                }
             }
             ForEach(model.response.compatibilityWarnings, id: \.self) { warning in
                 Text(warning).font(.caption).foregroundStyle(.orange)
@@ -38,8 +69,10 @@ struct ResponseView: View {
 
             switch model.responseTab {
             case .chat: chat
-            case .raw: raw
-            case .headers: headerList
+            case .raw:
+                if hasResponseContent { raw } else { responseEmptyState }
+            case .headers:
+                if hasResponseContent { headerList } else { responseEmptyState }
             case .code: code
             }
 
@@ -74,34 +107,152 @@ struct ResponseView: View {
         ].compactMap { $0 }.joined(separator: " · ")
     }
 
+    private var responseStatusLabel: String? {
+        if model.response.isLoading {
+            return model.response.isStreaming ? L10n.string("response.streaming") : L10n.string("response.sending")
+        }
+        if chatTranscript.interrupted { return L10n.string("response.interrupted") }
+        if model.response.error != nil || (model.response.statusCode ?? 0) >= 400 {
+            return L10n.string("response.error")
+        }
+        if model.response.response != nil { return L10n.string("response.complete") }
+        return nil
+    }
+
+    private var chatTranscript: ChatTranscript {
+        buildChatTranscript(
+            sentRequest: model.response.sentRequest, response: model.response.response,
+            streamingContent: model.response.streamingContent, isStreaming: model.response.isStreaming,
+            isLoading: model.response.isLoading, rawResponse: model.response.rawResponse)
+    }
+
     private var chat: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(model.composer.messages.enumerated()), id: \.offset) { _, message in
-                    if !message.content.isEmpty {
-                        Text(message.role.rawValue).font(.caption).foregroundStyle(.secondary)
-                        renderedMessage(message.content)
+        let transcript = chatTranscript
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !transcript.systemPrompt.isEmpty {
+                        Text(L10n.string("request.system")).font(.caption).foregroundStyle(.secondary)
+                        plainMessage(transcript.systemPrompt)
+                    }
+                    ForEach(Array(transcript.messages.enumerated()), id: \.offset) { _, message in
+                        HStack {
+                            Text(roleLabel(message.role)).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if message.role == .user, !message.content.isEmpty {
+                                Button(L10n.string("common.copyToClipboard")) { model.copyText(message.content) }
+                                    .buttonStyle(.borderless)
+                                    .font(.caption)
+                            }
+                        }
+                        if !message.content.isEmpty { plainMessage(message.content) }
+                        if let attachments = message.attachments, !attachments.isEmpty {
+                            ForEach(attachments) { attachment in
+                                Text(attachment.filename).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if !transcript.assistantContent.isEmpty {
+                        HStack {
+                            Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if !model.response.isStreaming {
+                                Button(L10n.string("common.copyToClipboard")) {
+                                    model.copyText(transcript.assistantContent)
+                                }
+                                .buttonStyle(.borderless)
+                                .font(.caption)
+                            }
+                        }
+                        if model.response.isStreaming {
+                            Text(transcript.assistantContent).textSelection(.enabled)
+                        } else {
+                            renderedMessage(transcript.assistantContent)
+                        }
+                    } else if !model.response.isLoading && transcript.messages.isEmpty
+                        && transcript.systemPrompt.isEmpty && model.response.error == nil
+                    {
+                        responseEmptyState
+                    }
+                    if transcript.showLoading { ProgressView() }
+                    Color.clear.frame(height: 1).id("chat-bottom")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    ScrollDistanceReader { distance in
+                        followStream = distance <= 48
+                    })
+            }
+            .onChange(of: transcript.assistantContent) { _, _ in
+                if model.response.isStreaming, followStream {
+                    proxy.scrollTo("chat-bottom", anchor: .bottom)
+                }
+            }
+            .onChange(of: model.response.isStreaming) { _, streaming in
+                if streaming { followStream = true }
+            }
+        }
+    }
+
+    private var hasResponseContent: Bool {
+        let transcript = chatTranscript
+        return model.response.isLoading || model.response.error != nil || model.response.sentRequest != nil
+            || model.response.rawResponse != nil || !transcript.messages.isEmpty
+            || !transcript.systemPrompt.isEmpty || !transcript.assistantContent.isEmpty
+    }
+
+    private var responseEmptyState: some View {
+        let provider = model.providers.selectedProvider
+        let hasProviders = !model.providers.providers.isEmpty
+        let needsApiKey =
+            !hasProviders
+            || (provider != nil
+                && (provider?.apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        let needsModel = provider != nil && (provider?.models.isEmpty ?? false)
+        let message: String
+        if model.providers.providers.isEmpty {
+            message = L10n.string("onboarding.emptyNoProviders")
+        } else if needsApiKey {
+            message = L10n.string(
+                "onboarding.emptyNeedsApiKey", ["name": provider?.name ?? L10n.string("common.unknown")])
+        } else if needsModel {
+            message = L10n.string(
+                "onboarding.emptyNeedsModel", ["name": provider?.name ?? L10n.string("common.unknown")])
+        } else {
+            message = L10n.string("onboarding.emptyWriteMessage")
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(message).foregroundStyle(.secondary)
+            HStack {
+                if needsApiKey {
+                    Button(L10n.string("onboarding.actionAddApiKey")) {
+                        model.ui.openProviderSettings(providerId: provider?.id, focusApiKey: true)
                     }
                 }
-                if model.response.isStreaming || !model.response.streamingContent.isEmpty {
-                    Text(model.response.streamingContent).textSelection(.enabled)
-                } else if let content = model.response.response?.content, !content.isEmpty {
-                    Text(L10n.string("request.assistant")).font(.caption).foregroundStyle(.secondary)
-                    renderedMessage(content)
-                } else if !model.response.isLoading {
-                    Text(L10n.string("onboarding.emptyWriteMessage")).foregroundStyle(.secondary)
+                if needsModel {
+                    Button(L10n.string("onboarding.actionPickModel")) {
+                        model.ui.openModelMarket(providerId: provider?.id)
+                    }
                 }
-                if model.response.isLoading { ProgressView() }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func roleLabel(_ role: MessageRole) -> String {
+        switch role {
+        case .user: L10n.string("request.user")
+        case .assistant: L10n.string("request.assistant")
+        case .system: L10n.string("request.system")
+        }
+    }
+
+    private func plainMessage(_ content: String) -> some View {
+        Text(content).textSelection(.enabled)
     }
 
     @ViewBuilder
     private func renderedMessage(_ content: String) -> some View {
-        if model.response.isStreaming {
-            Text(content).textSelection(.enabled)
-        } else if let markdown = try? AttributedString(
+        if let markdown = try? AttributedString(
             markdown: content,
             options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .full))
         {
@@ -163,8 +314,16 @@ struct ResponseView: View {
     private var headerList: some View {
         let safeURL = redactUrlQueryParams(model.response.requestUrl) ?? ""
         let requestHeaders = redactHeaders(model.response.requestHeaders)?.entries ?? []
+        let responseHeaders = model.response.responseHeaders?.entries ?? []
+        let shownHeaders = headerTab == .request ? requestHeaders : responseHeaders
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Picker("", selection: $headerTab) {
+                    Text(L10n.string("response.title")).tag(RawInspectorTab.response)
+                    Text(L10n.string("response.request")).tag(RawInspectorTab.request)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
                 Spacer(minLength: 0)
                 Button(L10n.string("response.exportHeaders")) {
                     model.export(
@@ -180,17 +339,13 @@ struct ResponseView: View {
             }
             ScrollView {
                 VStack(alignment: .leading) {
-                    if !safeURL.isEmpty {
+                    if headerTab == .request, !safeURL.isEmpty {
                         HStack(alignment: .firstTextBaseline) {
                             Text(safeURL).font(.caption).textSelection(.enabled)
                             Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
                         }
                     }
-                    ForEach(requestHeaders, id: \.key) { entry in
-                        headerRow(entry)
-                    }
-                    Divider()
-                    ForEach(model.response.responseHeaders?.entries ?? [], id: \.key) { entry in
+                    ForEach(shownHeaders, id: \.key) { entry in
                         headerRow(entry)
                     }
                 }
@@ -209,23 +364,90 @@ struct ResponseView: View {
         }
     }
 
+    private struct ScrollDistanceReader: NSViewRepresentable {
+        var onDistance: (CGFloat) -> Void
+
+        func makeNSView(context: Context) -> ScrollDistanceView {
+            let view = ScrollDistanceView()
+            view.onDistance = onDistance
+            return view
+        }
+
+        func updateNSView(_ view: ScrollDistanceView, context: Context) {
+            view.onDistance = onDistance
+            view.report()
+        }
+    }
+
+    private final class ScrollDistanceView: NSView {
+        var onDistance: ((CGFloat) -> Void)?
+        private var observation: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil {
+                if let observation { NotificationCenter.default.removeObserver(observation) }
+                observation = nil
+            } else {
+                attach()
+            }
+        }
+
+        func report() {
+            guard let scrollView = enclosingScrollView else { return }
+            let documentHeight = scrollView.documentView?.bounds.height ?? 0
+            let visibleMaxY = scrollView.contentView.bounds.maxY
+            onDistance?(max(0, documentHeight - visibleMaxY))
+        }
+
+        private func attach() {
+            if let observation { NotificationCenter.default.removeObserver(observation) }
+            observation = nil
+            guard let scrollView = enclosingScrollView else { return }
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            observation = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.report()
+                }
+            }
+            report()
+        }
+    }
+
     private var code: some View {
-        VStack(alignment: .leading) {
-            Picker("", selection: $model.codeLanguage) {
-                Text("Python").tag(CodeLanguage.python)
-                Text("Node").tag(CodeLanguage.node)
-                Text("cURL").tag(CodeLanguage.curl)
+        let generation = model.codeGeneration()
+        let stream = model.codeStreamOverride ?? model.workspaceComposer.snapshot.stream
+        return VStack(alignment: .leading) {
+            HStack {
+                Picker("", selection: $model.codeLanguage) {
+                    Text("Python").tag(CodeLanguage.python)
+                    Text("Node").tag(CodeLanguage.node)
+                    Text("cURL").tag(CodeLanguage.curl)
+                }
+                .pickerStyle(.segmented)
+                Button(L10n.string(stream ? "response.streamMode" : "response.syncMode")) {
+                    model.codeStreamOverride = !stream
+                }
             }
-            .pickerStyle(.segmented)
-            ScrollView {
-                Text(model.generatedCode())
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button(L10n.string("common.copyToClipboard")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(model.generatedCode(), forType: .string)
+            switch generation {
+            case .unavailable(let message):
+                Text(message).foregroundStyle(.secondary).textSelection(.enabled)
+            case .snippet(let snippet):
+                ScrollView {
+                    Text(snippet)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack {
+                    Button(L10n.string("common.copyToClipboard")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(snippet, forType: .string)
+                    }
+                    Button(L10n.string("response.exportCodeSnippet")) { model.exportGeneratedCode() }
+                }
             }
         }
     }

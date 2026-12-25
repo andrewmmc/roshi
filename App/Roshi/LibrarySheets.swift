@@ -19,9 +19,48 @@ struct SaveRequestSheet: View {
                 Spacer()
                 Button(L10n.string("common.cancel")) { model.showSaveDialog = false }
                     .keyboardShortcut(.cancelAction)
-                Button(L10n.string("common.save")) { Task { await model.saveCurrentRequest() } }
-                    .keyboardShortcut(.defaultAction)
+                if let activeId = model.composer.snapshot.activeSavedRequestId,
+                    model.collections.savedRequests.contains(where: { $0.id == activeId && $0.isTemplate != true })
+                {
+                    Button(L10n.string("collections.saveAsNew")) {
+                        Task { await model.saveCurrentRequest(asNew: true) }
+                    }
                     .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(L10n.string("common.update")) { Task { await model.saveCurrentRequest() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } else {
+                    Button(L10n.string("common.save")) { Task { await model.saveCurrentRequest() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.saveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
+
+struct SaveEvalRunSheet: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.string("eval.saveDialogTitle")).font(.title2)
+            Text(L10n.string("eval.saveDialogDescription")).foregroundStyle(.secondary)
+            TextField(L10n.string("common.name"), text: $model.evalSaveName)
+            Picker(L10n.string("collections.folder"), selection: $model.evalSaveCollectionId) {
+                Text(L10n.string("collections.ungrouped")).tag(Optional<String>.none)
+                ForEach(model.evalRuns.collections) { collection in
+                    Text(collection.name).tag(Optional(collection.id))
+                }
+            }
+            HStack {
+                Spacer()
+                Button(L10n.string("common.cancel")) { model.showEvalSaveDialog = false }
+                    .keyboardShortcut(.cancelAction)
+                Button(L10n.string("common.save")) { Task { await model.saveFinishedEvalRun() } }
+                    .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -42,20 +81,36 @@ struct EnvironmentPreviewSheet: View {
             Text(
                 L10n.string(
                     "environments.previewDescription",
-                    ["name": preview.environmentName ?? L10n.string("environments.environment")])
+                    [
+                        "name": preview.environmentName
+                            ?? L10n.string("environments.noEnvironmentSelected")
+                    ])
             )
             .foregroundStyle(.secondary)
-            if preview.variables.isEmpty {
-                Text(L10n.string("environments.previewTooltip")).foregroundStyle(.secondary)
+            if !preview.hasPlaceholders {
+                Text(L10n.string("environments.noPlaceholders")).foregroundStyle(.secondary)
+            } else if preview.variables.isEmpty {
+                Text(L10n.string("environments.noVariablesDefined")).foregroundStyle(.secondary)
             } else {
                 List(preview.variables) { variable in
                     HStack {
                         Text(variable.key).font(.headline)
                         Spacer()
                         Text(previewValue(variable)).foregroundStyle(.secondary)
-                        Text(variable.status.rawValue).font(.caption).foregroundStyle(.secondary)
+                        Text(environmentStatusLabel(variable.status))
+                            .font(.caption)
+                            .foregroundStyle(variable.status == .missing ? Color.orange : Color.secondary)
                     }
                 }
+            }
+            if !preview.missingVariables.isEmpty {
+                Text(
+                    L10n.string(
+                        "environments.missingVariables",
+                        ["list": preview.missingVariables.joined(separator: ", ")])
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
             }
             HStack {
                 Spacer()
@@ -71,5 +126,13 @@ struct EnvironmentPreviewSheet: View {
         guard let value = variable.resolvedValue else { return "—" }
         if variable.masked { return maskSecretValue(value) }
         return value.isEmpty ? "—" : value
+    }
+
+    private func environmentStatusLabel(_ status: EnvironmentVariableStatus) -> String {
+        switch status {
+        case .resolved: L10n.string("environments.statusResolved")
+        case .missing: L10n.string("environments.statusMissing")
+        case .unused: L10n.string("environments.statusUnused")
+        }
     }
 }

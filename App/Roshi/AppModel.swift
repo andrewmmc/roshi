@@ -4,6 +4,11 @@ import RoshiKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum CodeGenerationState {
+    case snippet(String)
+    case unavailable(String)
+}
+
 @MainActor @Observable
 final class AppModel {
     let database: AppDatabase
@@ -28,11 +33,16 @@ final class AppModel {
     var historyFilters = HistoryFilters()
     var responseTab: ResponseTab = .chat
     var codeLanguage: CodeLanguage = .python
+    var codeStreamOverride: Bool?
     var evalRunners: [EvalRunner] = []
     var evalResults: [String: EvalRunResult] = [:]
+    /// Runners and request captured when an eval starts, kept if a runner is removed afterward.
+    var evalResultRunners: [EvalRunner] = []
+    var evalExecutionRequest: EvalSharedRequest?
     var judgeConfig = JudgeConfig(enabled: false, runner: nil, rubric: defaultJudgeRubric)
     var judgeResult: JudgeResult?
     var evalRunning = false
+    var evalJudging = false
     var evalError: String?
     var saveName = ""
     var showSaveDialog = false
@@ -45,6 +55,9 @@ final class AppModel {
     var namePrompt: NamePrompt?
     var nameDraft = ""
     var lastSavedEvalId: String?
+    var showEvalSaveDialog = false
+    var evalSaveName = ""
+    var evalSaveCollectionId: String?
     var discardAction: DiscardAction?
     var historyCompareMode = false
     var historyCompareIds: [String] = []
@@ -88,7 +101,8 @@ final class AppModel {
 
     var modalPresented: Bool {
         ui.settingsOpen || ui.commandPaletteOpen || ui.shortcutsOpen || ui.aboutOpen || historyFiltersOpen
-            || showSaveDialog || environmentPreviewOpen || namePrompt != nil || discardAction != nil
+            || showSaveDialog || showEvalSaveDialog || environmentPreviewOpen || namePrompt != nil
+            || discardAction != nil
     }
 
     var discardTitle: String {
@@ -208,6 +222,8 @@ final class AppModel {
             response.reset()
             evalRunners = []
             evalResults = [:]
+            evalResultRunners = []
+            evalExecutionRequest = nil
             judgeConfig = JudgeConfig(enabled: false, runner: nil, rubric: defaultJudgeRubric)
             judgeResult = nil
             evalError = nil
@@ -287,13 +303,19 @@ final class AppModel {
     }
 
     func addTab() {
-        if response.isLoading {
+        switch requestTabOpenBlock(tabCount: tabs.tabs.count, isLoading: response.isLoading) {
+        case .limit:
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
+            return
+        case .running:
             toasts.show(L10n.string("request.newTabWhileRunning"))
             return
+        case nil:
+            break
         }
         persistActiveTab()
         guard tabs.addTab(composer: .initial(), selection: currentSelection()) != nil else {
-            toasts.show(L10n.string("request.newTabWhileRunning"))
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
             return
         }
         composer.reset()
@@ -346,13 +368,19 @@ final class AppModel {
     }
 
     func duplicateTab() {
-        if response.isLoading {
-            toasts.show(L10n.string("request.switchTabWhileRunning"))
+        switch requestTabOpenBlock(tabCount: tabs.tabs.count, isLoading: response.isLoading) {
+        case .limit:
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
             return
+        case .running:
+            toasts.show(L10n.string("request.duplicateTabWhileRunning"))
+            return
+        case nil:
+            break
         }
         persistActiveTab()
         guard tabs.duplicateActive() != nil else {
-            toasts.show(L10n.string("navigation.cmdTabLimit", ["count": String(maxRequestTabs)]))
+            toasts.show(L10n.string("request.maxTabsReached", ["count": String(maxRequestTabs)]))
             return
         }
         if let tab = tabs.activeTab {
@@ -391,7 +419,8 @@ final class AppModel {
     func copyActiveResponse() {
         let text: String
         if ui.mainView == .eval {
-            let parts = evalRunners.compactMap { runner -> (String, String)? in
+            let runners = evalResultRunners.isEmpty ? evalRunners : evalResultRunners
+            let parts = runners.compactMap { runner -> (String, String)? in
                 let content = evalResults[runner.id]?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 return content.isEmpty ? nil : (runner.label, content)
             }
@@ -453,6 +482,10 @@ final class AppModel {
     }
 
     func loadEvalRun(_ record: EvalRunRecord) {
+        guard !evalRunning else {
+            toasts.show(L10n.string("eval.stopActiveEvalToast"))
+            return
+        }
         let request = record.request
         evalComposer.loadFromHistory(
             messages: request.messages, systemPrompt: request.systemPrompt, temperature: request.temperature,
@@ -467,6 +500,8 @@ final class AppModel {
             customHeaders: request.customHeaders)
         evalRunners = record.runners
         evalResults = Dictionary(uniqueKeysWithValues: record.results.map { ($0.runnerId, $0) })
+        evalResultRunners = record.runners
+        evalExecutionRequest = record.request
         lastSavedEvalId = record.id
         judgeConfig = record.judgeConfig
         judgeResult = record.judgeResult
@@ -490,7 +525,7 @@ final class AppModel {
 
     var compatibilityPreviewWarnings: [String] {
         guard let provider = providers.selectedProvider else { return [] }
-        let source = workspaceComposer
+        let source = composer
         let messages = filterComposerMessages(source.messages)
         guard !messages.isEmpty else { return [] }
         let compatibility = buildCompatibleRequestFromComposer(
@@ -507,7 +542,7 @@ final class AppModel {
         let showDraft = hasComposerDraft
         if showDraft { draftStatus = .saving }
         tabs.updateActive(
-            composer: composer.snapshot, selection: currentSelection(), label: providers.selectedModelId,
+            composer: composer.snapshot, selection: currentSelection(), label: requestTabLabel(composer.messages),
             response: response.snapshot())
         Task {
             do {
@@ -646,9 +681,9 @@ final class AppModel {
             customHeaders: headersToHistoryEntries(snap.customHeaders))
     }
 
-    func saveCurrentRequest() async {
+    func saveCurrentRequest(asNew: Bool = false) async {
         do {
-            let activeId = composer.snapshot.activeSavedRequestId
+            let activeId = asNew ? nil : composer.snapshot.activeSavedRequestId
             let saved: SavedRequest
             if let activeId, collections.savedRequests.contains(where: { $0.id == activeId && $0.isTemplate != true }) {
                 saved = try await collections.updateSavedRequest(
@@ -746,6 +781,8 @@ final class AppModel {
             historyFilters = HistoryFilters()
             evalRunners = []
             evalResults = [:]
+            evalResultRunners = []
+            evalExecutionRequest = nil
             judgeResult = nil
             evalCompareIds = []
             historyCompareMode = false
@@ -785,20 +822,47 @@ final class AppModel {
     }
 
     func generatedCode() -> String {
-        guard let provider = providers.selectedProvider else { return "" }
+        switch codeGeneration() {
+        case .snippet(let code): return code
+        case .unavailable: return ""
+        }
+    }
+
+    func codeGeneration() -> CodeGenerationState {
+        guard let provider = providers.selectedProvider, providers.selectedModel != nil else {
+            return .unavailable(L10n.string("response.codeNoProvider"))
+        }
         let source = workspaceComposer
+        let messages = filterComposerMessages(source.messages)
+        if messages.isEmpty { return .unavailable(L10n.string("response.codeEnterMessage")) }
+        if messages.contains(where: { ($0.attachments?.isEmpty == false) }) {
+            return .unavailable(
+                L10n.string("response.codegenAttachmentsUnavailable") + "\n"
+                    + L10n.string("response.codegenAttachmentsHint"))
+        }
         let interpolated = interpolateComposerFields(
-            messages: filterComposerMessages(source.messages), systemPrompt: source.snapshot.systemPrompt,
+            messages: messages, systemPrompt: source.snapshot.systemPrompt,
             customHeaders: source.snapshot.customHeaders, environment: environments.selectedEnvironment)
         var fields = source.snapshot.requestFields
         fields.messages = interpolated.messages
         fields.systemPrompt = interpolated.systemPrompt
+        let stream = codeStreamOverride ?? source.snapshot.stream
         let compatibility = buildCompatibleRequestFromComposer(
             composer: fields, messages: interpolated.messages, model: providers.selectedModel, provider: provider,
-            selectedModelId: providers.selectedModelId)
-        return generateCode(
-            language: codeLanguage, provider: provider, request: compatibility.request,
-            customHeaders: headersToRecord(interpolated.customHeaders))
+            selectedModelId: providers.selectedModelId, streamOverride: stream)
+        if !compatibility.blockingErrors.isEmpty {
+            return .unavailable(compatibility.blockingErrors.joined(separator: "\n"))
+        }
+        return .snippet(
+            generateCode(
+                language: codeLanguage, provider: provider, request: compatibility.request,
+                customHeaders: headersToRecord(interpolated.customHeaders)))
+    }
+
+    func exportGeneratedCode() {
+        guard case .snippet(let code) = codeGeneration(), !code.isEmpty else { return }
+        let label = codeLanguage == .python ? "Python" : codeLanguage == .node ? "Node" : "cURL"
+        export(codeSnippetExportFile(code: code, label: label))
     }
 
     func refreshCatalog() async {
@@ -827,16 +891,15 @@ final class AppModel {
             paramEnabled: PartialParamEnabledState(evalComposer.snapshot.paramEnabled),
             stream: evalComposer.snapshot.stream,
             customHeaders: headersToHistoryEntries(evalComposer.snapshot.customHeaders),
-            thinkingEnabled: evalComposer.snapshot.thinkingEnabled,
-            thinkingBudgetTokens: evalComposer.snapshot.thinkingBudgetTokens, effort: evalComposer.snapshot.effort,
-            reasoningMode: evalComposer.snapshot.reasoningMode, verbosity: evalComposer.snapshot.verbosity)
+            thinkingEnabled: false, thinkingBudgetTokens: 0, effort: "", reasoningMode: "", verbosity: "")
         let prepared: EvalSharedRequest
         switch prepareEvalSharedRequest(shared, environment: environments.selectedEnvironment) {
         case .ready(let request):
             prepared = request
         case .missingVariables(let names):
-            evalError = L10n.string(
-                "environments.missingVariables", ["list": names.joined(separator: ", ")])
+            let notice = missingEnvironmentVariablesNotice(
+                names: names, hasEnvironment: environments.selectedEnvironment != nil)
+            evalError = "\(notice.message) \(notice.detail)"
             return
         case .noMessages:
             evalError = L10n.string("eval.noMessagesError")
@@ -846,6 +909,8 @@ final class AppModel {
         let providers = providers.providers
         let engine = EvalRunnerEngine(client: client)
         evalRunning = true
+        evalResultRunners = runners
+        evalExecutionRequest = prepared
         evalResults = Dictionary(uniqueKeysWithValues: runners.map { ($0.id, EvalRunResult(runnerId: $0.id)) })
         evalTask = Task {
             let results = await engine.run(runners: runners, providers: providers, request: prepared) { result in
@@ -853,23 +918,78 @@ final class AppModel {
             }
             for result in results { evalResults[result.runnerId] = result }
             if judgeConfig.enabled {
+                evalJudging = true
                 judgeResult = await engine.judge(
                     config: judgeConfig, providers: providers, request: prepared, runners: runners, results: results)
+                evalJudging = false
             }
             let record = EvalRunRecord(
                 request: prepared, runners: runners, results: results, judgeConfig: judgeConfig,
                 judgeResult: judgeResult)
             if let saved = try? await evalRuns.save(record) {
                 lastSavedEvalId = saved.id
-                nameDraft = saved.name ?? ""
-                namePrompt = .renameEvalRun(saved.id)
+                evalSaveName = saved.name ?? ""
+                evalSaveCollectionId = saved.collectionId
+                showEvalSaveDialog = true
             }
             evalRunning = false
+            evalJudging = false
             evalTask = nil
         }
     }
 
     func cancelEval() { evalTask?.cancel() }
+
+    func forgetDeletedSavedRequests(_ ids: Set<String>, collectionId: String? = nil) {
+        let savedId = composer.snapshot.activeSavedRequestId
+        let activeCollection = composer.snapshot.activeCollectionId
+        let requestGone = savedId.map { ids.contains($0) } ?? false
+        let folderGone = collectionId != nil && activeCollection == collectionId
+        if requestGone || folderGone {
+            composer.snapshot.activeSavedRequestId = nil
+            composer.snapshot.activeCollectionId = nil
+        }
+        tabs.clearSavedRequestContext(deletedRequestIds: ids, deletedCollectionId: collectionId)
+        persistActiveTab()
+    }
+
+    func saveFinishedEvalRun() async {
+        guard let id = lastSavedEvalId else {
+            showEvalSaveDialog = false
+            return
+        }
+        do {
+            try await evalRuns.rename(id, name: evalSaveName)
+            try await evalRuns.moveRun(id, to: evalSaveCollectionId)
+            showEvalSaveDialog = false
+            toasts.show(L10n.string("eval.savedToast"))
+        } catch {
+            toasts.show(error.localizedDescription)
+        }
+    }
+
+    func exportCurrentEvalRun(csv: Bool) {
+        guard !evalRunning, let record = currentEvalExportRecord() else { return }
+        if csv {
+            if let file = try? evalRunCSVExportFile(record, providers: providers.providers) { export(file) }
+        } else if let file = try? evalRunJSONExportFile(record, providers: providers.providers) {
+            export(file)
+        }
+    }
+
+    var canExportCurrentEvalRun: Bool {
+        !evalRunning && currentEvalExportRecord() != nil
+    }
+
+    private func currentEvalExportRecord() -> EvalRunRecord? {
+        if let id = lastSavedEvalId, let record = evalRuns.records.first(where: { $0.id == id }) { return record }
+        let runners = evalResultRunners
+        guard !runners.isEmpty, let request = evalExecutionRequest else { return nil }
+        return EvalRunRecord(
+            request: request, runners: runners,
+            results: runners.map { evalResults[$0.id] ?? EvalRunResult(runnerId: $0.id) },
+            judgeConfig: judgeConfig, judgeResult: judgeResult)
+    }
 
     enum DiscardAction: Equatable {
         case newRequest

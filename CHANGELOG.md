@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Eval runner pickers, rating controls, and environment fields stay readable, and the Eval workspace no longer overflows the minimum window size
-- Eval runs interpolate environment variables, keep thinking and effort settings, and refuse to start with missing variables or an empty prompt
+- Eval runs interpolate environment variables, send sampling settings without thinking or effort, and refuse to start with missing variables or an empty prompt
 - Saving an open collection request updates that request instead of creating a duplicate
 - Send stays disabled until a provider, model, and API key are selected, including the keyboard shortcut, and code snippets use the same interpolated, capability-filtered request that is sent
 - Command-Return runs the eval workspace, Command-W closes the request tab, and New Request, Close Tab, history, or a saved request asks before discarding unsaved work
@@ -26,6 +26,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clearing or deleting a message with content asks for confirmation, a request keeps at least one message, and attachments can be added from a URL
 - A successful or partial reply continues the conversation, history restore adds a missing model back to its provider, new messages alternate roles, and file attachments are limited to the supported types and 5 MB
 - Restoring history or switching tabs no longer crashes when the composer message list shrinks
+- The chat pane shows the request that was sent, interrupted streams stay visible as a warning with the partial reply, and the eight-tab limit reports the tab cap
+- Environment variables can be removed, eval prompts stay locked while a run is in progress, and the model market lists custom providers, provider filters, and context badges
+- Request headers show the selected provider's authentication headers with secrets masked
+- Built-in providers keep their name, type, protocol, and authentication locked, custom providers stop at the limit, and API keys can be revealed
+- Temperature presets, the model output limit, and the thinking-budget minimum match the web composer
+- Failed replies show the raw error body, code snippets can switch stream mode and be exported, and a saved request can be stored as a new request
+- History previews use the latest user message, judge cards show each score, and a finished eval run can be exported from the results pane
+- A stalled stream times out even when no more bytes arrive, and timeout and network failures use the same messages as the web client
+- Environment settings keep an unsaved edit across settings tabs, ask before discarding it, and follow the web card, cancel, and save flow
+- Provider settings keep a new provider unsaved until it is added, reload the form after a reset, and the request menus open add-provider, browse-models, and manage-environments
+- Folder search matches folder names, deleting a saved request clears it from open tabs, eval ratings can be cleared, and a finished eval run can be named and filed before it is kept
+- Request tabs are labeled from the first user prompt, history and saved requests show provider, model, and preview details, and the model market keeps added models that are no longer in the catalog
+- Unsupported composer parameters stay visible with the reason they are disabled, and response chat follows a stream and can copy each message
+- Eval mode shows only saved runs, eval requests omit thinking and effort, missing environment variables name the placeholders, and response headers, empty lists, and composer roles match the web app
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

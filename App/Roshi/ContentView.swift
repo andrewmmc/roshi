@@ -49,6 +49,9 @@ struct ContentView: View {
         .sheet(isPresented: $model.showSaveDialog) {
             SaveRequestSheet(model: model)
         }
+        .sheet(isPresented: $model.showEvalSaveDialog) {
+            SaveEvalRunSheet(model: model)
+        }
         .sheet(isPresented: $model.environmentPreviewOpen) {
             EnvironmentPreviewSheet(model: model)
         }
@@ -106,27 +109,40 @@ struct ContentView: View {
                 .labelsHidden()
                 .frame(width: 136)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(model.tabs.tabs) { tab in
-                            Button(tab.label.isEmpty ? L10n.string("navigation.newTab") : tab.label) {
-                                model.selectTab(tab.id)
+                if model.ui.mainView != .eval, model.tabs.tabs.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(model.tabs.tabs) { tab in
+                                let label = tabLabel(tab)
+                                HStack(spacing: 2) {
+                                    Button(label) { model.selectTab(tab.id) }
+                                        .buttonStyle(.bordered)
+                                        .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
+                                    Button {
+                                        model.requestCloseTab(tab.id)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(L10n.string("navigation.closeTabNamed", ["label": label]))
+                                    .help(L10n.string("navigation.closeTabNamed", ["label": label]))
+                                }
+                                .contextMenu {
+                                    Button(L10n.string("common.delete")) { model.requestCloseTab(tab.id) }
+                                }
                             }
-                            .buttonStyle(.bordered)
-                            .tint(tab.id == model.tabs.activeTabId ? .accentColor : .secondary)
-                            .contextMenu {
-                                Button(L10n.string("common.delete")) { model.requestCloseTab(tab.id) }
+                            Button {
+                                model.addTab()
+                            } label: {
+                                Image(systemName: "plus")
                             }
-                        }
-                        Button {
-                            model.addTab()
-                        } label: {
-                            Image(systemName: "plus")
                         }
                     }
+                    .frame(minWidth: 64, maxWidth: .infinity)
+                    .layoutPriority(-1)
+                } else {
+                    Spacer(minLength: 0)
                 }
-                .frame(minWidth: 64, maxWidth: .infinity)
-                .layoutPriority(-1)
 
                 Button(L10n.string("common.save")) { model.beginSaveRequest() }
                     .layoutPriority(1)
@@ -144,17 +160,31 @@ struct ContentView: View {
                 toolbarMenu(
                     title: selectedProviderName, accessibility: L10n.string("request.provider"), width: 120
                 ) {
-                    ForEach(model.providers.providers) { provider in
+                    ForEach(sortProvidersByName(model.providers.providers)) { provider in
                         Button(provider.name) {
                             Task { try? await model.providers.selectProvider(provider.id) }
                         }
                     }
+                    Divider()
+                    Button(L10n.string("request.addProvider")) {
+                        model.ui.setSettingsOpen(true, page: .providers)
+                    }
                 }
 
                 toolbarMenu(title: selectedModelName, accessibility: L10n.string("request.model"), width: 180) {
-                    ForEach(model.providers.selectedProvider?.models ?? []) { item in
+                    let models = model.providers.selectedProvider?.models ?? []
+                    if models.isEmpty {
+                        Text(L10n.string("request.noModelsAvailable"))
+                    }
+                    ForEach(models) { item in
                         Button(item.displayName.isEmpty ? item.id : item.displayName) {
                             Task { try? await model.providers.selectModel(item.id) }
+                        }
+                    }
+                    if model.providers.selectedProvider != nil {
+                        Divider()
+                        Button(L10n.string("request.browseModels")) {
+                            model.ui.openModelMarket(providerId: model.providers.selectedProviderId)
                         }
                     }
                 }
@@ -166,6 +196,10 @@ struct ContentView: View {
                     Button("—") { model.environments.selectEnvironment(nil) }
                     ForEach(model.environments.environments) { environment in
                         Button(environment.name) { model.environments.selectEnvironment(environment.id) }
+                    }
+                    Divider()
+                    Button(L10n.string("environments.manage")) {
+                        model.ui.setSettingsOpen(true, page: .environments)
                     }
                 }
 
@@ -224,6 +258,11 @@ struct ContentView: View {
 
     private var selectedProviderName: String {
         model.providers.selectedProvider?.name ?? L10n.string("request.provider")
+    }
+
+    private func tabLabel(_ tab: RequestTab) -> String {
+        if tab.id == model.tabs.activeTabId { return requestTabLabel(model.composer.messages) }
+        return requestTabLabel(tab.composer.messages)
     }
 
     private var selectedModelName: String {

@@ -59,7 +59,7 @@ import Testing
         #expect(curl.contains("curl"))
     }
 
-    @Test func evalRequestInterpolatesVariablesAndKeepsCapabilityParams() throws {
+    @Test func evalRequestInterpolatesVariablesAndOmitsThinkingControls() throws {
         L10n.language = .en
         let environment = Environment(
             name: "dev", variables: [EnvironmentVariable(key: "topic", value: "latency")])
@@ -75,8 +75,10 @@ import Testing
         #expect(prepared.messages.first?.content == "Summarize latency")
         #expect(prepared.effort == "high")
         let request = buildNormalizedRequestForRunner(prepared, modelId: "gpt-5")
-        #expect(request.effort == "high")
-        #expect(request.thinking?.budgetTokens == 2048)
+        #expect(request.effort == nil)
+        #expect(request.thinking == nil)
+        #expect(request.reasoningMode == nil)
+        #expect(request.verbosity == nil)
 
         let missing = prepareEvalSharedRequest(shared, environment: nil)
         #expect(missing == .missingVariables(["topic"]))
@@ -106,6 +108,14 @@ import Testing
         #expect(stored.allSatisfy { $0.apiKey.isEmpty })
         #expect(secrets.secret(for: await store.providers[0].id) == "secret-key")
         #expect(await store.providers[0].apiKey == "secret-key")
+        try await store.updateProvider(await store.providers[0].id) {
+            $0.name = "Renamed"
+            $0.type = .anthropic
+            $0.baseUrl = "https://example.test/v1"
+        }
+        #expect(await store.providers[0].name == "OpenAI")
+        #expect(await store.providers[0].type == .openAICompatible)
+        #expect(await store.providers[0].baseUrl == "https://example.test/v1")
     }
 
     @Test @MainActor func requestTabsRestoreResponsesAndLegacySessions() async throws {
@@ -142,6 +152,14 @@ import Testing
         let decoded = try JSONDecoder().decode(RequestTab.self, from: Data(legacy.utf8))
         #expect(decoded.response == .empty)
         #expect(decoded.label == "Draft")
+
+        var linked = ComposerSnapshot.initial()
+        linked.activeSavedRequestId = "saved-1"
+        linked.activeCollectionId = "folder-1"
+        tabs.updateActive(composer: linked, selection: RequestSelection(), label: "gpt", response: snapshot)
+        tabs.clearSavedRequestContext(deletedRequestIds: ["saved-1"], deletedCollectionId: nil)
+        #expect(tabs.activeTab?.composer.activeSavedRequestId == nil)
+        #expect(tabs.activeTab?.composer.activeCollectionId == nil)
     }
 
     @Test @MainActor func resetParametersRestoresSamplingAndModelDefaults() {
