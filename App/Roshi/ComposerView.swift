@@ -782,7 +782,7 @@ struct ComposerView: View {
         guard let index = composer.messages.indices.last else { return }
         proxy.scrollTo(messageScrollID(index), anchor: .bottom)
         let message = composer.messages[index]
-        if message.role == .user, message.content.isEmpty {
+        if message.role == .user, message.content.isEmpty, !model.preserveTabKeyboardFocus {
             focusedMessageIndex = index
         }
     }

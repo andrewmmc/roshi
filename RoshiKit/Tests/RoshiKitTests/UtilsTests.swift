@@ -379,6 +379,18 @@ import Testing
                 == "Select an environment with these variables or remove the placeholders before sending.")
     }
 
+    @Test func requestTabListWrapsArrowsAndHonorsHomeAndEnd() {
+        #expect(nextRequestTabIndex(current: 2, count: 3, key: .right) == 0)
+        #expect(nextRequestTabIndex(current: 0, count: 3, key: .left) == 2)
+        #expect(nextRequestTabIndex(current: 1, count: 3, key: .right) == 2)
+        #expect(nextRequestTabIndex(current: 1, count: 3, key: .left) == 0)
+        #expect(nextRequestTabIndex(current: 2, count: 3, key: .home) == 0)
+        #expect(nextRequestTabIndex(current: 0, count: 3, key: .end) == 2)
+        #expect(nextRequestTabIndex(current: 0, count: 0, key: .right) == nil)
+        #expect(nextRequestTabIndex(current: -1, count: 3, key: .left) == nil)
+        #expect(nextRequestTabIndex(current: 3, count: 3, key: .end) == nil)
+    }
+
     @Test func requestTabLabelUsesTheFirstUserMessage() {
         #expect(
             ["New Request", "新增請求"].contains(
