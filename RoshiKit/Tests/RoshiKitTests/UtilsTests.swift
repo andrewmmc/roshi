@@ -105,6 +105,7 @@ import Testing
         #expect(formatCostUsd(nil) == "—")
         #expect(formatCostUsd(0) == "$0")
         #expect(formatCostUsd(1.2) == "$1.20")
+        #expect(formatCostUsd(0.00003) == "$3.00e-5")
         #expect(
             estimateCostUsd(
                 pricing: ModelPricing(inputPerMTokens: 1, outputPerMTokens: 2), promptTokens: 1_000_000,
