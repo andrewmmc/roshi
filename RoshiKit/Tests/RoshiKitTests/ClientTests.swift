@@ -22,6 +22,11 @@ final class MockURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
+final class ChunkLog: @unchecked Sendable {
+    var values: [String] = []
+    func append(_ value: String) { values.append(value) }
+}
+
 func mockSession() -> URLSession {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [MockURLProtocol.self]
@@ -110,6 +115,30 @@ final class StallingURLProtocol: URLProtocol, @unchecked Sendable {
             SendRequestOptions(provider: provider(), request: request(model: "gpt-4o", stream: true)))
         #expect(result.response.content == "hello")
         #expect(result.response.finishReason == "stop")
+    }
+
+    @Test func streamingChunksStayInArrivalOrder() async throws {
+        MockURLProtocol.handler = { _ in
+            let body = """
+                data: {"id":"s","model":"gpt-4o","choices":[{"delta":{"content":"he"},"finish_reason":null}]}
+
+                data: {"choices":[{"delta":{"content":"llo"},"finish_reason":"stop"}]}
+
+                data: [DONE]
+
+                """
+            return (200, "text/event-stream", body)
+        }
+        let client = LLMClient(session: mockSession())
+        let seen = ChunkLog()
+        let result = try await client.send(
+            SendRequestOptions(provider: provider(), request: request(model: "gpt-4o", stream: true))
+        ) { chunk in
+            if chunk.content == "he" { try? await Task.sleep(for: .milliseconds(30)) }
+            seen.append(chunk.content)
+        }
+        #expect(result.response.content == "hello")
+        #expect(seen.values == ["he", "llo"])
     }
 
     @Test func silentRequestsHitTheWallClockTimeout() async {
