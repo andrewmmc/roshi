@@ -201,8 +201,7 @@ struct SidebarView: View {
 
     private var collections: some View {
         VStack {
-            TextField(L10n.string("collections.search"), text: $model.collectionSearch)
-                .textFieldStyle(.roundedBorder)
+            ClearableSearchField(title: L10n.string("collections.search"), text: $model.collectionSearch)
                 .padding(.horizontal, 8)
             List {
                 Button(L10n.string("collections.newFolder")) {
@@ -256,9 +255,9 @@ struct SidebarView: View {
     private var evals: some View {
         VStack {
             HStack {
-                TextField(L10n.string("collections.search"), text: $model.evalSearch)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel(L10n.string("eval.searchCollectionsAria"))
+                ClearableSearchField(
+                    title: L10n.string("collections.search"), text: $model.evalSearch,
+                    accessibilityLabel: L10n.string("eval.searchCollectionsAria"))
                 Button {
                     model.requestNewRequest()
                 } label: {
@@ -574,11 +573,47 @@ struct HistorySearchField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(L10n.string("history.search"), text: $model.historyFilters.searchQuery)
-            .textFieldStyle(.roundedBorder)
-            .padding(.horizontal, 8)
-            .focused($focused)
-            .onChange(of: model.ui.historySearchFocusGen) { _, _ in focused = true }
+        HStack(spacing: 4) {
+            TextField(L10n.string("history.search"), text: $model.historyFilters.searchQuery)
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+            if !model.historyFilters.searchQuery.isEmpty {
+                Button {
+                    model.historyFilters.searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .help(L10n.string("common.clearSearch"))
+                .accessibilityLabel(L10n.string("common.clearSearch"))
+            }
+        }
+        .padding(.horizontal, 8)
+        .onChange(of: model.ui.historySearchFocusGen) { _, _ in focused = true }
+    }
+}
+
+struct ClearableSearchField: View {
+    var title: String
+    @Binding var text: String
+    var accessibilityLabel: String? = nil
+
+    var body: some View {
+        HStack(spacing: 4) {
+            TextField(title, text: $text)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(accessibilityLabel ?? title)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.plain)
+                .help(L10n.string("common.clearSearch"))
+                .accessibilityLabel(L10n.string("common.clearSearch"))
+            }
+        }
     }
 }
 

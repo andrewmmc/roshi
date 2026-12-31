@@ -69,6 +69,7 @@ public final class ComposerStore {
     public func appendAssistantTurn(_ content: String) {
         addMessage(NormalizedMessage(role: .assistant, content: content))
         addMessage(NormalizedMessage(role: .user, content: ""))
+        snapshot.scrollGeneration += 1
     }
 
     public func updateMessage(at index: Int, _ message: NormalizedMessage) {

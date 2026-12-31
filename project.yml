@@ -57,6 +57,20 @@ targets:
         COMBINE_HIDPI_IMAGES: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      - name: Embed Git Commit
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          commit="$(git -C "${SRCROOT}" rev-parse --short=9 HEAD)"
+          dest="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          mkdir -p "${dest}"
+          printf '%s\n' "${commit}" > "${dest}/RoshiGitCommit.txt"
+        inputFiles:
+          - $(SRCROOT)/.git
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/RoshiGitCommit.txt
 
 schemes:
   Roshi:

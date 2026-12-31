@@ -13,6 +13,7 @@ struct ComposerView: View {
     @State private var confirmMessageAction = false
     @State private var urlInputIndex: Int?
     @State private var urlValue = ""
+    @FocusState private var focusedMessageIndex: Int?
 
     init(model: AppModel, composer: ComposerStore? = nil) {
         self.model = model
@@ -33,21 +34,27 @@ struct ComposerView: View {
             .disabled(composerLocked)
             .accessibilityLabel(L10n.string("request.systemPrompt"))
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(composer.messages.enumerated()), id: \.offset) { index, message in
-                        messageEditor(index: index, message: message)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(composer.messages.enumerated()), id: \.offset) { index, message in
+                            messageEditor(index: index, message: message)
+                                .id(messageScrollID(index))
+                        }
+                        Button(L10n.string("request.addMessage")) {
+                            composer.addAlternatingMessage()
+                        }
+                        parameters
+                        if !evalMode { compatibilitySummary }
+                        headers
                     }
-                    Button(L10n.string("request.addMessage")) {
-                        composer.addAlternatingMessage()
-                    }
-                    parameters
-                    if !evalMode { compatibilitySummary }
-                    headers
+                    .disabled(composerLocked)
                 }
-                .disabled(composerLocked)
+                .frame(minHeight: 180)
+                .onChange(of: composer.snapshot.scrollGeneration) { _, _ in
+                    revealLatestMessage(proxy)
+                }
             }
-            .frame(minHeight: 180)
 
             HStack {
                 Toggle(L10n.string("request.stream"), isOn: streamBinding)
@@ -149,6 +156,7 @@ struct ComposerView: View {
             TextEditor(text: contentBinding(index))
                 .font(.body)
                 .frame(minHeight: 72)
+                .focused($focusedMessageIndex, equals: index)
                 .overlay(alignment: .topLeading) {
                     if message.content.isEmpty {
                         Text(L10n.string("request.messagePlaceholder", ["role": roleLabel(message.role)]))
@@ -688,6 +696,17 @@ struct ComposerView: View {
         Binding(
             get: { composer.snapshot.paramEnabled[key] },
             set: { composer.setParamEnabled(key, $0) })
+    }
+
+    private func messageScrollID(_ index: Int) -> String { "composer-message-\(index)" }
+
+    private func revealLatestMessage(_ proxy: ScrollViewProxy) {
+        guard let index = composer.messages.indices.last else { return }
+        proxy.scrollTo(messageScrollID(index), anchor: .bottom)
+        let message = composer.messages[index]
+        if message.role == .user, message.content.isEmpty {
+            focusedMessageIndex = index
+        }
     }
 
     private func roleLabel(_ role: MessageRole) -> String {
