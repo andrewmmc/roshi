@@ -38,6 +38,11 @@ struct CommandPaletteView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        if filtered.isEmpty {
+                            Text(L10n.string("navigation.noCommands"))
+                                .foregroundStyle(.secondary)
+                                .padding(12)
+                        }
                         ForEach(Array(filtered.enumerated()), id: \.element.id) { index, command in
                             Button {
                                 run(command)
@@ -142,20 +147,27 @@ struct ShortcutsDialog: View {
                 ])
             shortcutSection(
                 L10n.string("navigation.shortcutComposer"),
-                [
-                    ("⌘K", "navigation.shortcutCommandPalette"),
-                    ("⌘P", "navigation.shortcutSearchHistory"),
-                    ("⌘⇧,", "navigation.shortcutSettings"),
-                ])
-            shortcutSection(
-                L10n.string("navigation.shortcutTabs"),
-                [
-                    ("⌘T", "navigation.shortcutNewTab"),
-                    ("⌘W", "navigation.shortcutCloseTab"),
-                    ("⌘⇧D", "navigation.shortcutDuplicateTab"),
-                    ("⌃⇥", "navigation.shortcutNextTab"),
-                    ("⌃⇧⇥", "navigation.shortcutPreviousTab"),
-                ])
+                model.ui.mainView == .eval
+                    ? [
+                        ("⌘K", "navigation.shortcutCommandPalette"),
+                        ("⌘⇧,", "navigation.shortcutSettings"),
+                    ]
+                    : [
+                        ("⌘K", "navigation.shortcutCommandPalette"),
+                        ("⌘P", "navigation.shortcutSearchHistory"),
+                        ("⌘⇧,", "navigation.shortcutSettings"),
+                    ])
+            if model.ui.mainView != .eval {
+                shortcutSection(
+                    L10n.string("navigation.shortcutTabs"),
+                    [
+                        ("⌘T", "navigation.shortcutNewTab"),
+                        ("⌘W", "navigation.shortcutCloseTab"),
+                        ("⌘⇧D", "navigation.shortcutDuplicateTab"),
+                        ("⌃⇥", "navigation.shortcutNextTab"),
+                        ("⌃⇧⇥", "navigation.shortcutPreviousTab"),
+                    ])
+            }
             shortcutSection(
                 L10n.string("navigation.shortcutView"),
                 [

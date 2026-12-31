@@ -18,12 +18,13 @@ struct EvalView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack {
                     Picker(L10n.string("request.provider"), selection: $runnerProviderId) {
-                        ForEach(model.providers.providers) { provider in
+                        ForEach(sortProvidersByName(model.providers.providers)) { provider in
                             Text(provider.name).tag(provider.id)
                         }
                     }
                     .labelsHidden()
                     .frame(minWidth: 120, maxWidth: 180)
+                    .disabled(model.evalRunning)
                     Picker(L10n.string("request.model"), selection: $runnerModelId) {
                         ForEach(runnerModels) { item in
                             Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
@@ -31,6 +32,19 @@ struct EvalView: View {
                     }
                     .labelsHidden()
                     .frame(minWidth: 140, maxWidth: .infinity)
+                    .disabled(model.evalRunning)
+                    Menu {
+                        Button(L10n.string("request.addProvider")) {
+                            model.ui.setSettingsOpen(true, page: .providers)
+                        }
+                        Button(L10n.string("request.browseModels")) {
+                            model.ui.openModelMarket(providerId: runnerProviderId.isEmpty ? nil : runnerProviderId)
+                        }
+                        .disabled(runnerProviderId.isEmpty)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .disabled(model.evalRunning)
                     Spacer(minLength: 0)
                 }
                 HStack {
@@ -44,7 +58,14 @@ struct EvalView: View {
                         Button(L10n.string("eval.runEval")) { model.runEval() }
                             .disabled(model.evalRunners.isEmpty)
                     }
+                    if model.evalJudging {
+                        Text(L10n.string("eval.judging")).font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 0)
+                    Button(L10n.string("eval.exportRunJson")) { model.exportCurrentEvalRun(csv: false) }
+                        .disabled(!model.canExportCurrentEvalRun)
+                    Button(L10n.string("eval.exportMetricsCsv")) { model.exportCurrentEvalRun(csv: true) }
+                        .disabled(!model.canExportCurrentEvalRun)
                 }
                 if let evalError = model.evalError {
                     Text(evalError).font(.caption).foregroundStyle(.red)
@@ -68,12 +89,13 @@ struct EvalView: View {
                 if model.judgeConfig.enabled {
                     HStack {
                         Picker(L10n.string("eval.judgeProvider"), selection: judgeProviderBinding) {
-                            ForEach(model.providers.providers) { provider in
+                            ForEach(sortProvidersByName(model.providers.providers)) { provider in
                                 Text(provider.name).tag(provider.id)
                             }
                         }
                         .labelsHidden()
                         .frame(minWidth: 120, maxWidth: 180)
+                        .disabled(model.evalRunning)
                         Picker(L10n.string("eval.judgeModel"), selection: judgeModelBinding) {
                             ForEach(judgeModels) { item in
                                 Text(item.displayName.isEmpty ? item.id : item.displayName).tag(item.id)
@@ -81,16 +103,26 @@ struct EvalView: View {
                         }
                         .labelsHidden()
                         .frame(minWidth: 140, maxWidth: .infinity)
+                        .disabled(model.evalRunning)
                     }
                     Text(L10n.string("eval.rubric")).font(.caption).foregroundStyle(.secondary)
                     TextEditor(text: $model.judgeConfig.rubric)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                        .disabled(model.evalRunning)
                 }
 
                 ScrollView {
+                    if resultRunners.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.string("eval.emptyResultsTitle")).font(.callout.weight(.medium))
+                            Text(L10n.string("eval.emptyResultsDescription"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading)], spacing: 8) {
-                        ForEach(model.evalRunners) { runner in
+                        ForEach(resultRunners) { runner in
                             resultCard(runner)
                         }
                     }
@@ -120,6 +152,10 @@ struct EvalView: View {
                 runnerModelId = runnerModels.first?.id ?? ""
             }
         }
+    }
+
+    private var resultRunners: [EvalRunner] {
+        model.evalResultRunners.isEmpty ? model.evalRunners : model.evalResultRunners
     }
 
     private var runnerModels: [ProviderModel] {
@@ -163,14 +199,21 @@ struct EvalView: View {
             if result?.status == .partial, let warning = result?.warning ?? result?.error {
                 Text(warning).font(.caption).foregroundStyle(.orange)
             }
-            Text(result?.content ?? "").lineLimit(8).textSelection(.enabled)
+            ScrollView {
+                Text(result?.content ?? "")
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 220)
             if let error = result?.error, result?.status != .partial {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
             HStack {
                 ForEach(1...5, id: \.self) { rating in
                     Button("\(rating)") {
-                        model.updateEvalResult(runner.id) { $0.rating = rating }
+                        model.updateEvalResult(runner.id) {
+                            $0.rating = $0.rating == rating ? nil : rating
+                        }
                     }
                     .buttonStyle(.bordered)
                     .tint(result?.rating == rating ? .accentColor : .secondary)
@@ -218,10 +261,16 @@ struct EvalView: View {
             }
             if let score = model.judgeResult?.scores[runner.id] {
                 Text(
-                    "\(L10n.string("eval.judge")) \(String(format: "%.1f", score.overall)) · \(score.rationale)"
+                    [
+                        "\(L10n.string("eval.scoreHelpful")) \(String(format: "%.1f", score.helpfulness))",
+                        "\(L10n.string("eval.scoreAccurate")) \(String(format: "%.1f", score.accuracy))",
+                        "\(L10n.string("eval.scoreClear")) \(String(format: "%.1f", score.clarity))",
+                        "\(L10n.string("eval.scoreOverall")) \(String(format: "%.1f", score.overall))",
+                    ].joined(separator: " · ")
                 )
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                Text(score.rationale).font(.caption2).foregroundStyle(.secondary)
             }
         }
         .padding(8)
@@ -232,16 +281,45 @@ struct EvalView: View {
     @ViewBuilder
     private var evalCompare: some View {
         if model.evalCompareIds.count == 2,
-            let first = model.evalRunners.first(where: { $0.id == model.evalCompareIds[0] }),
-            let second = model.evalRunners.first(where: { $0.id == model.evalCompareIds[1] }),
+            let first = resultRunners.first(where: { $0.id == model.evalCompareIds[0] }),
+            let second = resultRunners.first(where: { $0.id == model.evalCompareIds[1] }),
             let left = model.evalResults[first.id], let right = model.evalResults[second.id]
         {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(first.label) \(L10n.string("history.vs")) \(second.label)").font(.headline)
+                Text(L10n.string("eval.sideBySideMetrics")).font(.caption).foregroundStyle(.secondary)
+                Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 4) {
+                    GridRow {
+                        Text(L10n.string("eval.metric")).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(first.label)
+                        Text(second.label)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    compareMetric(
+                        "eval.metricDuration", durationLabel(left.metrics.durationMs),
+                        durationLabel(right.metrics.durationMs))
+                    compareMetric(
+                        "eval.metricTtft", durationLabel(left.metrics.ttftMs), durationLabel(right.metrics.ttftMs))
+                    compareMetric(
+                        "eval.metricTokensPerSec", numberLabel(left.metrics.tokensPerSec, decimals: 2),
+                        numberLabel(right.metrics.tokensPerSec, decimals: 2))
+                    compareMetric(
+                        "eval.metricPromptTokens", intLabel(left.metrics.promptTokens),
+                        intLabel(right.metrics.promptTokens))
+                    compareMetric(
+                        "eval.metricCompletionTokens", intLabel(left.metrics.completionTokens),
+                        intLabel(right.metrics.completionTokens))
+                    compareMetric(
+                        "eval.metricCostUsd", numberLabel(left.metrics.costUsd, decimals: 5),
+                        numberLabel(right.metrics.costUsd, decimals: 5))
+                    compareMetric(
+                        "eval.metricChars", intLabel(left.metrics.responseChars), intLabel(right.metrics.responseChars))
+                }
                 Text(
                     L10n.string(
-                        "history.similarity",
-                        ["percent": String(format: "%.1f", jaccardSimilarity(left.content, right.content) * 100)])
+                        "eval.jaccardSimilarity",
+                        ["value": String(format: "%.1f%%", jaccardSimilarity(left.content, right.content) * 100)])
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -256,6 +334,29 @@ struct EvalView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func compareMetric(_ key: String, _ left: String, _ right: String) -> some View {
+        GridRow {
+            Text(L10n.string(key)).frame(maxWidth: .infinity, alignment: .leading)
+            Text(left)
+            Text(right)
+        }
+        .font(.caption.monospaced())
+    }
+
+    private func durationLabel(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return L10n.string("eval.durationMilliseconds", ["value": String(Int(value.rounded()))])
+    }
+
+    private func numberLabel(_ value: Double?, decimals: Int) -> String {
+        guard let value else { return "—" }
+        return String(format: "%.\(decimals)f", value)
+    }
+
+    private func intLabel(_ value: Int?) -> String {
+        value.map(String.init) ?? "—"
     }
 
     private func statusLabel(_ status: EvalRunStatus?) -> String {

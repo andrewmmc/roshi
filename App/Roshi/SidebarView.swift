@@ -13,21 +13,26 @@ struct SidebarView: View {
     @State private var confirmClearHistory = false
     @State private var pendingDelete: PendingDelete?
     @State private var confirmDelete = false
+    @State private var collapsedFolders: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $model.ui.sidebarSection) {
-                Text(L10n.string("navigation.history")).tag(SidebarSection.history)
-                Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
-                Text(L10n.string("navigation.eval")).tag(SidebarSection.evals)
-            }
-            .pickerStyle(.segmented)
-            .padding(8)
+            if model.ui.mainView == .eval {
+                evals
+            } else {
+                Picker("", selection: $model.ui.sidebarSection) {
+                    Text(L10n.string("navigation.history")).tag(SidebarSection.history)
+                    Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
+                    Text(L10n.string("navigation.eval")).tag(SidebarSection.evals)
+                }
+                .pickerStyle(.segmented)
+                .padding(8)
 
-            switch model.ui.sidebarSection {
-            case .history: history
-            case .collections: collections
-            case .evals: evals
+                switch model.ui.sidebarSection {
+                case .history: history
+                case .collections: collections
+                case .evals: evals
+                }
             }
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 240)
@@ -71,36 +76,55 @@ struct SidebarView: View {
                 Button(L10n.string("history.filtersTitle")) { model.historyFiltersOpen = true }
             }
             .padding(.horizontal, 8)
-            List(filterHistoryEntries(model.history.entries, filters: model.historyFilters)) { entry in
-                HStack(alignment: .top) {
-                    if model.historyCompareMode {
-                        Toggle(
-                            "",
-                            isOn: Binding(
-                                get: { model.historyCompareIds.contains(entry.id) },
-                                set: { _ in model.toggleHistoryCompare(entry.id) })
-                        )
-                        .labelsHidden()
-                    }
-                    Button {
-                        model.requestRestoreHistory(entry)
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text(entry.modelId).font(.headline)
-                            Text(historyPrompt(entry)).lineLimit(2).foregroundStyle(.secondary)
-                            Text(entry.createdAt, style: .relative).font(.caption2)
-                        }
-                    }
-                    .buttonStyle(.plain)
+            List {
+                if model.history.entries.isEmpty {
+                    listEmptyState(title: "history.empty", description: "history.description")
+                } else if filteredHistory.isEmpty {
+                    Text(L10n.string("history.noMatches")).foregroundStyle(.secondary)
                 }
-                .contextMenu {
-                    Button(L10n.string("history.exportAsJson")) {
-                        if let file = try? historyEntryExportFile(entry, providers: model.providers.providers) {
-                            model.export(file)
+                ForEach(filteredHistory) { entry in
+                    HStack(alignment: .top) {
+                        if model.historyCompareMode {
+                            Toggle(
+                                "",
+                                isOn: Binding(
+                                    get: { model.historyCompareIds.contains(entry.id) },
+                                    set: { _ in model.toggleHistoryCompare(entry.id) })
+                            )
+                            .labelsHidden()
                         }
+                        Button {
+                            model.requestRestoreHistory(entry)
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text("\(entry.providerName) / \(entry.modelId)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(historyListPreview(entry))
+                                    .lineLimit(2)
+                                    .foregroundStyle(entry.error == nil ? Color.primary : Color.red)
+                                HStack(spacing: 4) {
+                                    Text(formatRelativeTime(entry.createdAt))
+                                    if let duration = entry.durationMs {
+                                        Text("·")
+                                        Text(L10n.string("history.duration", ["duration": String(Int(duration))]))
+                                    }
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
-                    Button(L10n.string("common.delete"), role: .destructive) {
-                        Task { try? await model.history.deleteEntry(entry.id) }
+                    .contextMenu {
+                        Button(L10n.string("history.exportAsJson")) {
+                            if let file = try? historyEntryExportFile(entry, providers: model.providers.providers) {
+                                model.export(file)
+                            }
+                        }
+                        Button(L10n.string("common.delete"), role: .destructive) {
+                            Task { try? await model.history.deleteEntry(entry.id) }
+                        }
                     }
                 }
             }
@@ -151,7 +175,7 @@ struct SidebarView: View {
                 DiffTextView(segments: diffWords(promptA, promptB))
             }
             .frame(maxHeight: 100)
-            Text(L10n.string("response.response")).font(.caption2).foregroundStyle(.secondary)
+            Text(L10n.string("response.title")).font(.caption2).foregroundStyle(.secondary)
             ScrollView {
                 DiffTextView(
                     segments: diffWords(first.response?.content ?? "", second.response?.content ?? ""))
@@ -171,11 +195,22 @@ struct SidebarView: View {
                     model.nameDraft = ""
                     model.namePrompt = .newFolder
                 }
-                ForEach(model.collections.collections) { collection in
-                    Section(collection.name) {
-                        ForEach(filteredSavedRequests(in: collection.id)) { saved in
-                            savedRequestRow(saved)
+                if model.collections.savedRequests.isEmpty && model.collections.collections.isEmpty {
+                    listEmptyState(title: "collections.noSavedRequests", description: "collections.emptyDescription")
+                } else if !collectionQuery.isEmpty, visibleCollections.isEmpty, filteredSavedRequests(in: nil).isEmpty {
+                    listEmptyState(title: "collections.noResults", description: "collections.noResultsDescription")
+                }
+                ForEach(visibleCollections) { collection in
+                    Section {
+                        if !collapsedFolders.contains(collection.id) {
+                            ForEach(filteredSavedRequests(in: collection.id)) { saved in
+                                savedRequestRow(saved)
+                            }
                         }
+                    } header: {
+                        folderHeader(
+                            title: collection.name, count: filteredSavedRequests(in: collection.id).count,
+                            id: collection.id)
                     }
                     .contextMenu {
                         Button(L10n.string("collections.renameFolder")) {
@@ -187,9 +222,17 @@ struct SidebarView: View {
                         }
                     }
                 }
-                Section(L10n.string("collections.ungrouped")) {
-                    ForEach(filteredSavedRequests(in: nil)) { saved in
-                        savedRequestRow(saved)
+                if ungroupedRequestsVisible {
+                    Section {
+                        if !collapsedFolders.contains("ungrouped") {
+                            ForEach(filteredSavedRequests(in: nil)) { saved in
+                                savedRequestRow(saved)
+                            }
+                        }
+                    } header: {
+                        folderHeader(
+                            title: L10n.string("collections.ungrouped"),
+                            count: filteredSavedRequests(in: nil).count, id: "ungrouped")
                     }
                 }
             }
@@ -208,11 +251,22 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 8)
             List {
-                ForEach(model.evalRuns.collections) { collection in
-                    Section(collection.name) {
-                        ForEach(filteredEvalRuns(in: collection.id)) { record in
-                            evalRunRow(record)
+                if model.evalRuns.records.isEmpty && model.evalRuns.collections.isEmpty {
+                    listEmptyState(title: "eval.noSavedRuns", description: "eval.noSavedRunsDescription")
+                } else if !evalQuery.isEmpty, visibleEvalCollections.isEmpty, filteredEvalRuns(in: nil).isEmpty {
+                    listEmptyState(title: "collections.noResults", description: "eval.noResultsDescription")
+                }
+                ForEach(visibleEvalCollections) { collection in
+                    Section {
+                        if !collapsedFolders.contains("eval-\(collection.id)") {
+                            ForEach(filteredEvalRuns(in: collection.id)) { record in
+                                evalRunRow(record)
+                            }
                         }
+                    } header: {
+                        folderHeader(
+                            title: collection.name, count: filteredEvalRuns(in: collection.id).count,
+                            id: "eval-\(collection.id)")
                     }
                     .contextMenu {
                         Button(L10n.string("eval.renameFolderTitle")) {
@@ -224,50 +278,131 @@ struct SidebarView: View {
                         }
                     }
                 }
-                Section(L10n.string("collections.ungrouped")) {
-                    ForEach(filteredEvalRuns(in: nil)) { record in
-                        evalRunRow(record)
+                if ungroupedEvalRunsVisible {
+                    Section {
+                        if !collapsedFolders.contains("eval-ungrouped") {
+                            ForEach(filteredEvalRuns(in: nil)) { record in
+                                evalRunRow(record)
+                            }
+                        }
+                    } header: {
+                        folderHeader(
+                            title: L10n.string("collections.ungrouped"), count: filteredEvalRuns(in: nil).count,
+                            id: "eval-ungrouped")
                     }
                 }
             }
         }
+    }
+
+    private var filteredHistory: [HistoryEntry] {
+        filterHistoryEntries(model.history.entries, filters: model.historyFilters)
+    }
+
+    private var collectionQuery: String {
+        model.collectionSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var visibleCollections: [Collection] {
+        let query = collectionQuery
+        guard !query.isEmpty else { return model.collections.collections }
+        return model.collections.collections.filter { collection in
+            collection.name.lowercased().contains(query)
+                || model.collections.savedRequests(in: collection.id).contains {
+                    $0.name.lowercased().contains(query)
+                }
+        }
+    }
+
+    private var ungroupedRequestsVisible: Bool {
+        let query = collectionQuery
+        if query.isEmpty { return true }
+        if L10n.string("collections.ungrouped").lowercased().contains(query) { return true }
+        return !filteredSavedRequests(in: nil).isEmpty
     }
 
     private func filteredSavedRequests(in collectionId: String?) -> [SavedRequest] {
-        let query = model.collectionSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return model.collections.savedRequests(in: collectionId).filter {
-            query.isEmpty || $0.name.lowercased().contains(query)
-        }
+        let query = collectionQuery
+        let requests = model.collections.savedRequests(in: collectionId)
+        guard !query.isEmpty else { return requests }
+        let folderName =
+            collectionId.flatMap { id in model.collections.collections.first { $0.id == id }?.name }
+            ?? L10n.string("collections.ungrouped")
+        if folderName.lowercased().contains(query) { return requests }
+        return requests.filter { $0.name.lowercased().contains(query) }
     }
 
     private func savedRequestRow(_ saved: SavedRequest) -> some View {
-        Button(saved.name) { model.requestLoadSavedRequest(saved) }
-            .contextMenu {
-                Button(L10n.string("collections.renameRequest")) {
-                    model.nameDraft = saved.name
-                    model.namePrompt = .renameRequest(saved.id)
+        Button {
+            model.requestLoadSavedRequest(saved)
+        } label: {
+            VStack(alignment: .leading) {
+                Text(saved.name)
+                    .fontWeight(saved.id == model.composer.snapshot.activeSavedRequestId ? .semibold : .regular)
+                Text("\(saved.providerName) / \(saved.modelId)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(savedRequestPreview(saved))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(L10n.string("collections.renameRequest")) {
+                model.nameDraft = saved.name
+                model.namePrompt = .renameRequest(saved.id)
+            }
+            Menu(L10n.string("collections.folder")) {
+                Button(L10n.string("collections.ungrouped")) {
+                    Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
                 }
-                Menu(L10n.string("collections.folder")) {
-                    Button(L10n.string("collections.ungrouped")) {
-                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
+                ForEach(model.collections.collections) { collection in
+                    Button(collection.name) {
+                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
                     }
-                    ForEach(model.collections.collections) { collection in
-                        Button(collection.name) {
-                            Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
-                        }
-                    }
-                }
-                Button(L10n.string("common.delete"), role: .destructive) {
-                    askToDelete(.savedRequest(id: saved.id, name: saved.name))
                 }
             }
+            Button(L10n.string("common.delete"), role: .destructive) {
+                askToDelete(.savedRequest(id: saved.id, name: saved.name))
+            }
+        }
+    }
+
+    private var evalQuery: String {
+        model.evalSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var visibleEvalCollections: [EvalCollection] {
+        let query = evalQuery
+        guard !query.isEmpty else { return model.evalRuns.collections }
+        return model.evalRuns.collections.filter { collection in
+            collection.name.lowercased().contains(query)
+                || model.evalRuns.records.contains {
+                    $0.collectionId == collection.id
+                        && ($0.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query)
+                }
+        }
+    }
+
+    private var ungroupedEvalRunsVisible: Bool {
+        let query = evalQuery
+        if query.isEmpty { return true }
+        if L10n.string("collections.ungrouped").lowercased().contains(query) { return true }
+        return !filteredEvalRuns(in: nil).isEmpty
     }
 
     private func filteredEvalRuns(in collectionId: String?) -> [EvalRunRecord] {
-        let query = model.evalSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return model.evalRuns.records.filter { record in
-            record.collectionId == collectionId
-                && (query.isEmpty || (record.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query))
+        let query = evalQuery
+        let records = model.evalRuns.records.filter { $0.collectionId == collectionId }
+        guard !query.isEmpty else { return records }
+        let folderName =
+            collectionId.flatMap { id in model.evalRuns.collections.first { $0.id == id }?.name }
+            ?? L10n.string("collections.ungrouped")
+        if folderName.lowercased().contains(query) { return records }
+        return records.filter {
+            ($0.name ?? L10n.string("eval.untitledRun")).lowercased().contains(query)
         }
     }
 
@@ -277,7 +412,18 @@ struct SidebarView: View {
         } label: {
             VStack(alignment: .leading) {
                 Text(record.name ?? L10n.string("eval.untitledRun"))
-                Text(record.createdAt, style: .date).font(.caption).foregroundStyle(.secondary)
+                Text(evalRunSummary(record)).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(formatRelativeTime(record.createdAt))
+                    if let winner = record.judgeResult?.winnerRunnerId,
+                        let label = record.runners.first(where: { $0.id == winner })?.label
+                    {
+                        Text("·")
+                        Text(L10n.string("eval.winnerLine", ["label": label]))
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -310,6 +456,32 @@ struct SidebarView: View {
                 askToDelete(.evalRun(id: record.id, name: record.name ?? L10n.string("eval.untitledRun")))
             }
         }
+    }
+
+    private func folderHeader(title: String, count: Int, id: String) -> some View {
+        Button {
+            if collapsedFolders.contains(id) {
+                collapsedFolders.remove(id)
+            } else {
+                collapsedFolders.insert(id)
+            }
+        } label: {
+            HStack {
+                Image(systemName: collapsedFolders.contains(id) ? "chevron.right" : "chevron.down")
+                Text(title)
+                Spacer()
+                Text("\(count)").foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func listEmptyState(title: String, description: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.string(title)).font(.callout.weight(.medium))
+            Text(L10n.string(description)).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 8)
     }
 
     private func askToDelete(_ item: PendingDelete) {
@@ -345,9 +517,11 @@ struct SidebarView: View {
         do {
             switch pending {
             case .collection(let id, _):
-                try await model.collections.deleteCollection(id)
+                let deleted = try await model.collections.deleteCollection(id)
+                model.forgetDeletedSavedRequests(deleted, collectionId: id)
             case .savedRequest(let id, _):
                 try await model.collections.deleteSavedRequest(id)
+                model.forgetDeletedSavedRequests([id])
             case .evalFolder(let id, _):
                 try await model.evalRuns.deleteCollection(id)
             case .evalRun(let id, _):
@@ -359,10 +533,6 @@ struct SidebarView: View {
             model.toasts.show(error.localizedDescription)
         }
     }
-}
-
-func historyPrompt(_ entry: HistoryEntry) -> String {
-    entry.request.messages.first { $0.role == .user }?.content ?? entry.modelId
 }
 
 struct HistorySearchField: View {
@@ -399,7 +569,7 @@ struct HistoryFiltersSheet: View {
             }
             Picker(L10n.string("history.filterByStatusCode"), selection: $model.historyFilters.statusCodeClass) {
                 ForEach(HistoryStatusCodeClassFilter.allCases, id: \.self) { value in
-                    Text(value == .all ? L10n.string("history.filter") : value.rawValue).tag(value)
+                    Text(httpStatusFilterLabel(value)).tag(value)
                 }
             }
             Picker(L10n.string("history.dateRange"), selection: $model.historyFilters.dateRange) {
@@ -429,5 +599,19 @@ struct HistoryFiltersSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+    }
+}
+
+private func evalRunSummary(_ record: EvalRunRecord) -> String {
+    let ok = record.results.filter { $0.status == .success }.count
+    let key = record.runners.count == 1 ? "eval.runSummarySingular" : "eval.runSummary"
+    return L10n.string(key, ["runners": String(record.runners.count), "ok": String(ok)])
+}
+
+private func httpStatusFilterLabel(_ value: HistoryStatusCodeClassFilter) -> String {
+    switch value {
+    case .all: L10n.string("history.anyHttpStatus")
+    case .none: L10n.string("history.noStatus")
+    case .xx2, .xx3, .xx4, .xx5: value.rawValue
     }
 }

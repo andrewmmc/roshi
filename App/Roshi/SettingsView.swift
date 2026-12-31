@@ -9,29 +9,59 @@ struct SettingsView: View {
     @State private var proxyDraft = ProxyConfig()
     @State private var proxyError: String?
     @State private var proxySaved = false
+    @State private var editingEnvironmentId: String?
+    @State private var environmentName = ""
+    @State private var environmentVariables: [EnvironmentVariable] = []
+    @State private var confirmEnvironmentDiscard = false
+    @State private var closeSettingsAfterDiscard = false
+    @State private var pendingEnvironmentEditId: String?
+    @State private var newProvider: ProviderConfig?
+    @State private var providerFormEpoch = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            TabView(selection: $model.ui.settingsPage) {
-                general.tabItem { Text(L10n.string("settings.general")) }.tag(SettingsPage.general)
-                proxy.tabItem { Text(L10n.string("settings.proxy")) }.tag(SettingsPage.proxy)
-                providers.tabItem { Text(L10n.string("settings.providers")) }.tag(SettingsPage.providers)
-                environments.tabItem { Text(L10n.string("settings.environments")) }.tag(SettingsPage.environments)
-                models.tabItem { Text(L10n.string("settings.models")) }.tag(SettingsPage.models)
+            Picker("", selection: $model.ui.settingsPage) {
+                Text(L10n.string("settings.general")).tag(SettingsPage.general)
+                Text(L10n.string("settings.proxy")).tag(SettingsPage.proxy)
+                Text(L10n.string("settings.providers")).tag(SettingsPage.providers)
+                Text(L10n.string("settings.environments")).tag(SettingsPage.environments)
+                Text(L10n.string("settings.models")).tag(SettingsPage.models)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 12)
+            ZStack {
+                mountedSettingsPage(.general) { general }
+                mountedSettingsPage(.proxy) { proxy }
+                mountedSettingsPage(.providers) { providers }
+                mountedSettingsPage(.environments) { environments }
+                mountedSettingsPage(.models) { models }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             Divider()
             HStack {
                 Spacer()
-                Button(L10n.string("common.close")) {
-                    model.ui.settingsOpen = false
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
+                Button(L10n.string("common.close")) { requestCloseSettings() }
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(12)
         }
         .padding(.top, 8)
+        .interactiveDismissDisabled(environmentEditorDirty)
+        .onAppear { proxyDraft = model.proxy.config }
+        .confirmationDialog(
+            L10n.string("environments.discardChanges"),
+            isPresented: $confirmEnvironmentDiscard,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.string("common.discard"), role: .destructive) { finishEnvironmentDiscard() }
+            Button(L10n.string("common.cancel"), role: .cancel) {
+                closeSettingsAfterDiscard = false
+                pendingEnvironmentEditId = nil
+            }
+        } message: {
+            Text(L10n.string("environments.unsavedChanges"))
+        }
         .confirmationDialog(
             resetPrompt == .all
                 ? L10n.string("settings.resetEntireApplicationQuestion")
@@ -84,7 +114,7 @@ struct SettingsView: View {
             Section {
                 Text(L10n.string("settings.resetApplicationDescription"))
                     .foregroundStyle(.secondary)
-                Button(L10n.string("settings.resetProvidersOnly")) { presentReset(.providers) }
+                Button(L10n.string("providers.resetToDefault")) { presentReset(.providers) }
                 Button(L10n.string("settings.resetEntireApplication"), role: .destructive) { presentReset(.all) }
             } header: {
                 Text(L10n.string("settings.resetApplication"))
@@ -117,7 +147,6 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onAppear { proxyDraft = model.proxy.config }
         .onChange(of: proxyDraft) { _, newValue in
             proxyError = nil
             if newValue != model.proxy.config { proxySaved = false }
@@ -153,21 +182,61 @@ struct SettingsView: View {
                 }
                 Button(L10n.string("common.import")) { model.importProviders() }
                 Button(L10n.string("common.add")) {
-                    Task { _ = try? await model.providers.addProvider(createCustomProviderTemplate()) }
+                    if model.providers.providers.filter({ !$0.isBuiltIn }).count >= maxCustomProviders {
+                        model.toasts.show(
+                            L10n.string("providers.customLimit", ["count": String(maxCustomProviders)]))
+                        return
+                    }
+                    newProvider = createCustomProviderTemplate()
+                    providerFormEpoch += 1
                 }
+                .disabled(model.providers.providers.filter { !$0.isBuiltIn }.count >= maxCustomProviders)
                 Spacer()
             }
             HSplitView {
-                List(model.providers.providers) { provider in
-                    Button(provider.name) { model.ui.settingsProviderId = provider.id }
+                List(sortProvidersByName(model.providers.providers)) { provider in
+                    Button {
+                        newProvider = nil
+                        model.ui.settingsProviderId = provider.id
+                        providerFormEpoch += 1
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(provider.name)
+                            Text(providerConfigurationSummary(provider))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
                 .frame(minWidth: 180, maxHeight: .infinity, alignment: .top)
-                if let id = model.ui.settingsProviderId ?? model.providers.selectedProviderId,
+                if let draft = newProvider {
+                    ProviderEditor(
+                        model: model, provider: draft, isNew: true,
+                        onCancel: {
+                            newProvider = nil
+                            providerFormEpoch += 1
+                        },
+                        onSaved: { id in
+                            newProvider = nil
+                            model.ui.settingsProviderId = id
+                            providerFormEpoch += 1
+                        },
+                        onReset: { providerFormEpoch += 1 }
+                    )
+                    .id("new-\(providerFormEpoch)")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else if let id = model.ui.settingsProviderId ?? model.providers.selectedProviderId,
                     let provider = model.providers.providers.first(where: { $0.id == id })
                 {
-                    ProviderEditor(model: model, provider: provider)
-                        .id(provider.id)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    ProviderEditor(
+                        model: model, provider: provider,
+                        onCancel: { providerFormEpoch += 1 },
+                        onSaved: { _ in providerFormEpoch += 1 },
+                        onReset: { providerFormEpoch += 1 }
+                    )
+                    .id("\(provider.id)-\(providerFormEpoch)")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -177,19 +246,64 @@ struct SettingsView: View {
     }
 
     private var environments: some View {
-        VStack(alignment: .leading) {
-            Button(L10n.string("environments.new")) {
-                Task { _ = try? await model.environments.addEnvironment(name: L10n.string("environments.new")) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.string("settings.environments")).font(.headline)
+                    Text(L10n.string("environments.description")).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(L10n.string("common.add")) {
+                    Task { await addEnvironment() }
+                }
             }
-            List(model.environments.environments) { environment in
-                EnvironmentEditor(model: model, environment: environment)
+            if model.environments.environments.isEmpty {
+                Text(L10n.string("environments.empty")).font(.headline)
+                Text(L10n.string("environments.createHint")).foregroundStyle(.secondary)
+            } else {
+                List(model.environments.environments) { environment in
+                    if editingEnvironmentId == environment.id {
+                        EnvironmentEditor(
+                            name: $environmentName, variables: $environmentVariables,
+                            onAddVariable: {
+                                environmentVariables.append(EnvironmentVariable(key: "", value: ""))
+                            },
+                            onRemoveVariable: { id in
+                                environmentVariables.removeAll { $0.id == id }
+                                if environmentVariables.isEmpty {
+                                    environmentVariables = [EnvironmentVariable(key: "", value: "")]
+                                }
+                            },
+                            onSave: { Task { await saveEnvironment(environment.id) } },
+                            onCancel: { requestEnvironmentCancel() },
+                            onDelete: { confirmDeleteEnvironment(environment.id) }
+                        )
+                    } else {
+                        environmentCard(environment)
+                    }
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .confirmationDialog(
+            L10n.string("environments.deleteQuestion"), isPresented: $confirmEnvironmentDelete,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.string("common.delete"), role: .destructive) {
+                Task { await deleteEditingEnvironment() }
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) { pendingEnvironmentDeleteId = nil }
+        } message: {
+            Text(L10n.string("environments.deleteWarning"))
+        }
     }
 
+    @State private var confirmEnvironmentDelete = false
+    @State private var pendingEnvironmentDeleteId: String?
+
     private var models: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 TextField(L10n.string("models.search"), text: $model.modelMarketSearch)
                     .textFieldStyle(.roundedBorder)
@@ -197,32 +311,67 @@ struct SettingsView: View {
                 Button(L10n.string("models.refreshCatalog")) { Task { await model.refreshCatalog() } }
                 if model.catalog.status == .loading { ProgressView() }
             }
-            if let error = model.catalog.error {
-                Text(error).font(.caption).foregroundStyle(.red)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    providerChip(id: nil, title: L10n.string("common.all"))
+                    ForEach(sortProvidersByName(model.providers.providers)) { provider in
+                        providerChip(id: provider.id, title: provider.name)
+                    }
+                }
+            }
+            if model.catalog.status == .loading, model.catalog.models.isEmpty, !model.modelMarketAddedOnly {
+                Text(L10n.string("models.loadingCatalog")).font(.caption).foregroundStyle(.secondary)
+            }
+            if model.catalog.status == .error, !model.modelMarketAddedOnly {
+                HStack {
+                    Text(
+                        L10n.string(
+                            "models.loadFailed",
+                            ["error": model.catalog.error.map { ": \($0)" } ?? "."])
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    Spacer()
+                    Button(L10n.string("common.retry")) { Task { await model.refreshCatalog() } }
+                }
+            }
+            if marketProviders.isEmpty {
+                Text(L10n.string("models.noProvidersConfigured")).foregroundStyle(.secondary)
             }
             List {
                 ForEach(marketProviders) { provider in
-                    Section(provider.name) {
-                        ForEach(marketModels(for: provider)) { item in
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(item.displayName)
-                                    Text(item.id).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if provider.models.contains(where: { $0.id == item.id }) {
-                                    Button(L10n.string("common.delete")) {
-                                        Task {
-                                            try? await model.providers.removeModel(
-                                                providerId: provider.id, modelId: item.id)
-                                        }
-                                    }
-                                } else {
-                                    Button(L10n.string("providers.addModel")) {
-                                        Task {
-                                            try? await model.providers.addModel(providerId: provider.id, model: item)
-                                        }
-                                    }
+                    Section {
+                        let items = marketModels(for: provider)
+                        if items.isEmpty {
+                            Text(marketEmptyLabel(for: provider))
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(items) { item in
+                            marketRow(provider: provider, item: item)
+                        }
+                    } header: {
+                        HStack {
+                            Text(provider.name)
+                            if !provider.isBuiltIn {
+                                Text(L10n.string("providers.custom")).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(
+                                L10n.string(
+                                    "models.addedCount",
+                                    [
+                                        "picked": String(provider.models.count),
+                                        "total": String(
+                                            provider.isBuiltIn
+                                                ? model.catalog.models(forProvider: provider.name).count
+                                                : provider.models.count),
+                                    ])
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            if !provider.isBuiltIn {
+                                Button(L10n.string("providers.edit")) {
+                                    model.ui.openProviderSettings(providerId: provider.id)
                                 }
                             }
                         }
@@ -234,17 +383,212 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    private func providerChip(id: String?, title: String) -> some View {
+        let selected = model.ui.settingsModelsProviderId == id
+        return Button(title) { model.ui.settingsModelsProviderId = id }
+            .buttonStyle(.bordered)
+            .tint(selected ? Color.accentColor : Color.secondary)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func marketRow(provider: ProviderConfig, item: ProviderModel) -> some View {
+        let capabilities = marketModelCapabilities(provider: provider, model: item)
+        let added = provider.models.contains(where: { $0.id == item.id })
+        return HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.displayName.isEmpty ? item.id : item.displayName)
+                Text(item.id).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    if let context = formatContextTokens(capabilities.tokenLimits?.context) {
+                        Text(L10n.string("models.contextTokens", ["value": context]))
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    ForEach(capabilities.inputModalities, id: \.self) { modality in
+                        if let key = marketModalityLabelKey(modality) {
+                            Text(L10n.string(key)).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            Spacer()
+            if added {
+                Button(L10n.string("common.delete")) {
+                    Task {
+                        try? await model.providers.removeModel(providerId: provider.id, modelId: item.id)
+                    }
+                }
+            } else if provider.isBuiltIn {
+                Button(L10n.string("providers.addModel")) {
+                    Task { try? await model.providers.addModel(providerId: provider.id, model: item) }
+                }
+            }
+        }
+    }
+
     private var marketProviders: [ProviderConfig] {
-        let builtIn = model.providers.providers.filter(\.isBuiltIn)
-        guard let id = model.ui.settingsModelsProviderId else { return builtIn }
-        return builtIn.filter { $0.id == id }
+        let sorted = sortProvidersByName(model.providers.providers)
+        guard let id = model.ui.settingsModelsProviderId else { return sorted }
+        return sorted.filter { $0.id == id }
     }
 
     private func marketModels(for provider: ProviderConfig) -> [ProviderModel] {
-        filterModelsBySearch(model.catalog.models(forProvider: provider.name), query: model.modelMarketSearch)
-            .filter { item in
-                !model.modelMarketAddedOnly || provider.models.contains(where: { $0.id == item.id })
+        RoshiKit.marketModels(
+            provider: provider, catalog: model.catalog.models(forProvider: provider.name),
+            addedOnly: model.modelMarketAddedOnly, query: model.modelMarketSearch)
+    }
+
+    private func marketEmptyLabel(for provider: ProviderConfig) -> String {
+        if model.modelMarketAddedOnly, provider.isBuiltIn {
+            return provider.models.isEmpty
+                ? L10n.string("models.noModelsAdded") : L10n.string("models.noAddedModelsMatch")
+        }
+        if provider.isBuiltIn, model.catalog.models(forProvider: provider.name).isEmpty {
+            return L10n.string("models.noCatalogModels")
+        }
+        if !provider.isBuiltIn, provider.models.isEmpty { return L10n.string("models.noModelsDefined") }
+        return L10n.string("models.noModelsMatch")
+    }
+
+    private var environmentEditorDirty: Bool {
+        guard let id = editingEnvironmentId,
+            let environment = model.environments.environments.first(where: { $0.id == id })
+        else { return false }
+        return environmentDraftIsDirty(
+            original: environment, name: environmentName, variables: environmentVariables)
+    }
+
+    private func mountedSettingsPage<Content: View>(
+        _ page: SettingsPage, @ViewBuilder content: () -> Content
+    ) -> some View {
+        let selected = model.ui.settingsPage == page
+        return content()
+            .opacity(selected ? 1 : 0)
+            .allowsHitTesting(selected)
+            .accessibilityHidden(!selected)
+            .disabled(!selected)
+    }
+
+    private func requestCloseSettings() {
+        if environmentEditorDirty {
+            closeSettingsAfterDiscard = true
+            confirmEnvironmentDiscard = true
+            return
+        }
+        closeSettings()
+    }
+
+    private func closeSettings() {
+        model.ui.settingsOpen = false
+        dismiss()
+    }
+
+    private func finishEnvironmentDiscard() {
+        confirmEnvironmentDiscard = false
+        if let pendingEnvironmentEditId,
+            let environment = model.environments.environments.first(where: { $0.id == pendingEnvironmentEditId })
+        {
+            self.pendingEnvironmentEditId = nil
+            beginEnvironmentEdit(environment)
+        } else {
+            pendingEnvironmentEditId = nil
+            editingEnvironmentId = nil
+        }
+        if closeSettingsAfterDiscard {
+            closeSettingsAfterDiscard = false
+            closeSettings()
+        }
+    }
+
+    private func beginEnvironmentEdit(_ environment: RoshiKit.Environment) {
+        editingEnvironmentId = environment.id
+        environmentName = environment.name
+        environmentVariables =
+            environment.variables.isEmpty
+            ? [EnvironmentVariable(key: "", value: "")] : environment.variables
+    }
+
+    private func requestEnvironmentEdit(_ environment: RoshiKit.Environment) {
+        if environmentEditorDirty, editingEnvironmentId != environment.id {
+            pendingEnvironmentEditId = environment.id
+            confirmEnvironmentDiscard = true
+            return
+        }
+        beginEnvironmentEdit(environment)
+    }
+
+    private func requestEnvironmentCancel() {
+        if environmentEditorDirty {
+            closeSettingsAfterDiscard = false
+            pendingEnvironmentEditId = nil
+            confirmEnvironmentDiscard = true
+            return
+        }
+        editingEnvironmentId = nil
+    }
+
+    private func addEnvironment() async {
+        do {
+            let environment = try await model.environments.addEnvironment(name: L10n.string("environments.new"))
+            model.environments.selectEnvironment(environment.id)
+            beginEnvironmentEdit(environment)
+        } catch {
+            model.toasts.show(error.localizedDescription)
+        }
+    }
+
+    private func saveEnvironment(_ id: String) async {
+        do {
+            try await model.environments.updateEnvironment(
+                id, name: environmentName, variables: environmentVariables)
+            editingEnvironmentId = nil
+            model.toasts.show(L10n.string("environments.saved"))
+        } catch {
+            model.toasts.show(error.localizedDescription)
+        }
+    }
+
+    private func confirmDeleteEnvironment(_ id: String) {
+        pendingEnvironmentDeleteId = id
+        confirmEnvironmentDelete = true
+    }
+
+    private func deleteEditingEnvironment() async {
+        guard let id = pendingEnvironmentDeleteId else { return }
+        pendingEnvironmentDeleteId = nil
+        do {
+            try await model.environments.deleteEnvironment(id)
+            if editingEnvironmentId == id { editingEnvironmentId = nil }
+            model.toasts.show(L10n.string("environments.deleted"))
+        } catch {
+            model.toasts.show(error.localizedDescription)
+        }
+    }
+
+    private func environmentCard(_ environment: RoshiKit.Environment) -> some View {
+        let count = environment.variables.filter { !$0.key.isEmpty }.count
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(environment.name)
+                Text(
+                    count == 0
+                        ? L10n.string("environments.noVariables")
+                        : L10n.string(
+                            count == 1
+                                ? "environments.variableCountSingular" : "environments.variableCount",
+                            ["count": String(count)])
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
+            Spacer()
+            Button(L10n.string("environments.edit")) { requestEnvironmentEdit(environment) }
+            Button(L10n.string("environments.delete"), role: .destructive) {
+                confirmDeleteEnvironment(environment.id)
+            }
+        }
     }
 
     private enum ResetKind { case all, providers }
@@ -267,6 +611,10 @@ struct SettingsView: View {
 struct ProviderEditor: View {
     @Bindable var model: AppModel
     var provider: ProviderConfig
+    var isNew = false
+    var onCancel: (() -> Void)?
+    var onSaved: ((String) -> Void)?
+    var onReset: (() -> Void)?
     @State private var apiKey = ""
     @State private var baseUrl = ""
     @State private var name = ""
@@ -280,22 +628,35 @@ struct ProviderEditor: View {
     @State private var modelDrafts: [ProviderModelDraft] = []
     @State private var showAdvanced = false
     @State private var confirmProviderDelete = false
+    @State private var revealApiKey = false
     @FocusState private var apiKeyFocused: Bool
 
     var body: some View {
         Form {
             TextField(L10n.string("common.name"), text: $name)
+                .disabled(provider.isBuiltIn)
             Picker(L10n.string("providers.type"), selection: $type) {
                 Text(L10n.string("providers.typeOpenaiCompatible")).tag(ProviderType.openAICompatible)
                 Text(L10n.string("providers.typeAnthropic")).tag(ProviderType.anthropic)
                 Text(L10n.string("providers.typeGoogleGemini")).tag(ProviderType.googleGemini)
             }
+            .disabled(provider.isBuiltIn)
             .onChange(of: type) { _, next in
                 providerProtocol = defaultProtocol(for: next, providerName: name)
             }
             TextField(L10n.string("providers.baseUrl"), text: $baseUrl)
-            SecureField(L10n.string("providers.apiKey"), text: $apiKey)
-                .focused($apiKeyFocused)
+            HStack {
+                if revealApiKey {
+                    TextField(L10n.string("providers.apiKey"), text: $apiKey)
+                        .focused($apiKeyFocused)
+                } else {
+                    SecureField(L10n.string("providers.apiKey"), text: $apiKey)
+                        .focused($apiKeyFocused)
+                }
+                Button(L10n.string(revealApiKey ? "common.hidePassword" : "common.showPassword")) {
+                    revealApiKey.toggle()
+                }
+            }
             if !provider.isBuiltIn {
                 Text(L10n.string("providers.models")).font(.caption)
                 ForEach(Array(modelDrafts.enumerated()), id: \.element.id) { index, draft in
@@ -319,6 +680,10 @@ struct ProviderEditor: View {
                     modelDrafts.append(ProviderModelDraft())
                 }
             }
+            Button(L10n.string("providers.manageModels")) {
+                model.ui.openModelMarket(providerId: provider.id)
+            }
+            .disabled(isNew)
             Button(L10n.string("providers.protocol")) { showAdvanced.toggle() }
             if showAdvanced {
                 if type == .openAICompatible {
@@ -329,6 +694,7 @@ struct ProviderEditor: View {
                             ProviderProtocol.openAIChatCompletions)
                         Text(L10n.string("providers.protocolResponsesApi")).tag(ProviderProtocol.openAIResponses)
                     }
+                    .disabled(provider.isBuiltIn)
                 }
                 Picker(L10n.string("providers.authType"), selection: $authType) {
                     Text(L10n.string("providers.authBearerToken")).tag(ProviderAuthType.bearer)
@@ -336,11 +702,19 @@ struct ProviderEditor: View {
                     Text(L10n.string("providers.authQueryParameter")).tag(ProviderAuthType.queryParam)
                     Text(L10n.string("providers.authNone")).tag(ProviderAuthType.none)
                 }
-                if authType == .apiKeyHeader || authType == .queryParam {
+                .disabled(provider.isBuiltIn)
+                if authType == .apiKeyHeader {
                     TextField(L10n.string("providers.headerName"), text: $headerName)
+                        .disabled(provider.isBuiltIn)
                 }
-                TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
-                TextField(L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint)
+                if providerProtocol != .openAIResponses {
+                    TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
+                }
+                if type == .openAICompatible,
+                    providerProtocol == .openAIResponses || providerProtocol == .openAIChatCompletions
+                {
+                    TextField(L10n.string("providers.responsesEndpoint"), text: $responsesEndpoint)
+                }
                 Text(L10n.string("providers.customHeaders")).font(.caption)
                 ForEach(Array(headers.enumerated()), id: \.element.id) { index, _ in
                     HStack {
@@ -350,43 +724,23 @@ struct ProviderEditor: View {
                 }
                 Button(L10n.string("request.addHeader")) { headers.append(HeaderEntry()) }
             }
-            Button(L10n.string("common.save")) {
-                Task {
-                    do {
-                        try await model.providers.updateProvider(provider.id) {
-                            $0.name = name
-                            $0.type = type
-                            $0.protocol = type == .openAICompatible ? providerProtocol : defaultProtocol(for: type)
-                            $0.baseUrl = baseUrl
-                            $0.apiKey = apiKey
-                            $0.auth = ProviderAuth(
-                                type: authType, headerName: headerName.isEmpty ? nil : headerName)
-                            $0.endpoints = ProviderEndpoints(
-                                chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
-                            $0.customHeaders = headersToRecord(headers)
-                            if !provider.isBuiltIn {
-                                $0.models = sanitizedManualModels(
-                                    modelDrafts.map {
-                                        ProviderModel(
-                                            id: $0.modelId, name: $0.displayName, displayName: $0.displayName,
-                                            supportsStreaming: true, source: .manual)
-                                    })
-                            }
-                        }
-                    } catch {
-                        model.toasts.show(error.localizedDescription)
-                    }
+            HStack {
+                Button(L10n.string("common.cancel")) { onCancel?() }
+                Button(isNew ? L10n.string("request.addProvider") : L10n.string("common.save")) {
+                    Task { await saveProvider() }
                 }
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            if !provider.isBuiltIn {
+            if !provider.isBuiltIn, !isNew {
                 Button(L10n.string("providers.remove"), role: .destructive) {
                     confirmProviderDelete = true
                 }
-            } else {
-                Button(L10n.string("settings.resetProvidersOnly")) {
+            } else if provider.isBuiltIn {
+                Button(L10n.string("providers.resetToDefault")) {
                     Task {
                         do {
                             try await model.providers.resetProvider(provider.id)
+                            onReset?()
                         } catch {
                             model.toasts.show(error.localizedDescription)
                         }
@@ -431,6 +785,46 @@ struct ProviderEditor: View {
             Text(L10n.string("providers.removeWarning", ["name": provider.name]))
         }
     }
+
+    private func saveProvider() async {
+        do {
+            if isNew {
+                var draft = provider
+                applyDraft(to: &draft)
+                let created = try await model.providers.addProvider(draft)
+                try await model.providers.selectProvider(created.id)
+                onSaved?(created.id)
+            } else {
+                try await model.providers.updateProvider(provider.id) { applyDraft(to: &$0) }
+                onSaved?(provider.id)
+            }
+        } catch {
+            model.toasts.show(
+                error.localizedDescription == "MAX_CUSTOM_PROVIDERS"
+                    ? L10n.string("providers.customLimit", ["count": String(maxCustomProviders)])
+                    : error.localizedDescription)
+        }
+    }
+
+    private func applyDraft(to provider: inout ProviderConfig) {
+        provider.name = name
+        provider.type = type
+        provider.protocol = type == .openAICompatible ? providerProtocol : defaultProtocol(for: type)
+        provider.baseUrl = baseUrl
+        provider.apiKey = apiKey
+        provider.auth = ProviderAuth(type: authType, headerName: headerName.isEmpty ? nil : headerName)
+        provider.endpoints = ProviderEndpoints(
+            chat: chatEndpoint, responses: responsesEndpoint.isEmpty ? nil : responsesEndpoint)
+        provider.customHeaders = headersToRecord(headers)
+        if !provider.isBuiltIn {
+            provider.models = sanitizedManualModels(
+                modelDrafts.map {
+                    ProviderModel(
+                        id: $0.modelId, name: $0.displayName, displayName: $0.displayName,
+                        supportsStreaming: true, source: .manual)
+                })
+        }
+    }
 }
 
 private struct ProviderModelDraft: Identifiable {
@@ -440,16 +834,18 @@ private struct ProviderModelDraft: Identifiable {
 }
 
 struct EnvironmentEditor: View {
-    @Bindable var model: AppModel
-    var environment: RoshiKit.Environment
-    @State private var name = ""
-    @State private var variables: [EnvironmentVariable] = []
-    @State private var confirmEnvironmentDelete = false
+    @Binding var name: String
+    @Binding var variables: [EnvironmentVariable]
+    var onAddVariable: () -> Void
+    var onRemoveVariable: (String) -> Void
+    var onSave: () -> Void
+    var onCancel: () -> Void
+    var onDelete: () -> Void
 
     var body: some View {
         VStack(alignment: .leading) {
             TextField(L10n.string("common.name"), text: $name)
-            ForEach(Array(variables.enumerated()), id: \.element.id) { index, _ in
+            ForEach(Array(variables.enumerated()), id: \.element.id) { index, variable in
                 HStack {
                     TextField(L10n.string("environments.key"), text: $variables[index].key)
                         .textFieldStyle(.roundedBorder)
@@ -457,52 +853,26 @@ struct EnvironmentEditor: View {
                     TextField(L10n.string("common.value"), text: $variables[index].value)
                         .textFieldStyle(.roundedBorder)
                         .frame(minWidth: 160, maxWidth: .infinity)
+                    Button(role: .destructive) {
+                        onRemoveVariable(variable.id)
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .help(L10n.string("environments.removeVariable"))
+                    .accessibilityLabel(L10n.string("environments.removeVariable"))
                 }
                 .frame(maxWidth: .infinity)
             }
             HStack {
-                Button(L10n.string("common.add")) {
-                    variables.append(EnvironmentVariable(key: "", value: ""))
-                }
-                Button(L10n.string("common.save")) {
-                    Task {
-                        do {
-                            try await model.environments.updateEnvironment(
-                                environment.id, name: name, variables: variables)
-                            model.evalError = nil
-                        } catch {
-                            model.toasts.show(error.localizedDescription)
-                        }
-                    }
-                }
-                Button(L10n.string("environments.delete"), role: .destructive) {
-                    confirmEnvironmentDelete = true
-                }
+                Button(L10n.string("environments.variable")) { onAddVariable() }
+                Spacer()
+                Button(L10n.string("common.cancel")) { onCancel() }
+                Button(L10n.string("common.save")) { onSave() }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(L10n.string("environments.delete"), role: .destructive) { onDelete() }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            name = environment.name
-            variables = environment.variables
-        }
-        .confirmationDialog(
-            L10n.string("environments.deleteQuestion"), isPresented: $confirmEnvironmentDelete,
-            titleVisibility: .visible
-        ) {
-            Button(L10n.string("common.delete"), role: .destructive) {
-                Task {
-                    do {
-                        try await model.environments.deleteEnvironment(environment.id)
-                        model.toasts.show(L10n.string("environments.deleted"))
-                    } catch {
-                        model.toasts.show(error.localizedDescription)
-                    }
-                }
-            }
-            Button(L10n.string("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(L10n.string("environments.deleteWarning"))
-        }
     }
 }
 
