@@ -851,7 +851,9 @@ struct ProviderEditor: View {
                 Button(isNew ? L10n.string("request.addProvider") : L10n.string("common.update")) {
                     Task { await saveProvider() }
                 }
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(
+                    name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             if !provider.isBuiltIn, !isNew {
                 Button(L10n.string("providers.remove"), role: .destructive) {
@@ -914,6 +916,9 @@ struct ProviderEditor: View {
     }
 
     private func saveProvider() async {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return }
         do {
             if isNew {
                 var draft = provider

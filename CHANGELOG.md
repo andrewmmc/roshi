@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sending drops a message that interpolates to blank, history keeps the substituted custom headers and the combined provider error, saved eval runs redact secrets, and Reset Application keeps the chosen language
 - Saving proxy settings keeps the loaded model catalog, eval time to first token is rounded to whole milliseconds, and eval CSV writes whole numbers without a trailing `.0`
 - Non-streaming requests and the wait for streaming response headers use the same 120-second wall-clock timeout as the web app
+- Provider save requires a base URL, an eval with no prompt reports the missing prompt before an unresolved variable, and eval result cards show a dash for metrics that were not measured
 - Provider import reports an unreadable file or the custom-provider limit instead of a success message
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
