@@ -35,6 +35,30 @@ import Testing
         #expect(try await AppDatabase(directory: directory).all(Environment.self).count == 1)
     }
 
+    @Test func historyKeepsKeyOrderThroughDisk() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let body =
+            #"{"model":"m","messages":[{"role":"user","content":"Hi"}],"zeta":1,"alpha":{"y":true,"b":null,"x":0.5}}"#
+        let headers = OrderedHeaders([
+            ("x-request-id", "1"), ("content-type", "application/json"), ("date", "now"), ("Accept", "*/*"),
+        ])
+        let entry = HistoryEntry(
+            providerId: "p", providerName: "P", modelId: "m",
+            request: NormalizedRequest(messages: [], model: "m", temperature: 1, stream: false),
+            rawRequest: try JSONValue.parse(body), requestHeaders: headers, responseHeaders: headers,
+            rawResponse: try JSONValue.parse(body), durationMs: 12.5,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000.123))
+        try await AppDatabase(directory: directory).put(entry)
+
+        let saved = try #require(try await AppDatabase(directory: directory).get(HistoryEntry.self, id: entry.id))
+        #expect(saved == entry)
+        #expect(saved.rawRequest.serialized() == body)
+        #expect(saved.rawResponse?.serialized() == body)
+        #expect(saved.requestHeaders?.entries.map(\.key) == headers.entries.map(\.key))
+        #expect(saved.responseHeaders?.entries.map(\.key) == headers.entries.map(\.key))
+    }
+
     @Test func settingsPersistArbitraryJSON() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

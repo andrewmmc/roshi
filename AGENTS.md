@@ -42,6 +42,7 @@ Provider adapters and model-family routing are shared by the live client and cod
 ## Conventions
 
 - Swift 6, 4-space indent, 120-column lines (`.swift-format`).
+- Encode and decode saved or exported data with `RoshiJSON`. Foundation's `JSONEncoder` and `JSONDecoder` lose the order of object keys.
 - Named types in RoshiKit are public. App views stay in `App/Roshi`.
 - User-facing strings use `L10n.string` and the catalog in `RoshiKit/Sources/RoshiKit/Resources/Localizable.xcstrings` (English and Traditional Chinese).
 - Views take colors from `Palette`, text from `TextStyle`, and controls from `DesignSystem`. `TextStyle` holds the size and line height of the original web styles, so stacked text keeps the same spacing.

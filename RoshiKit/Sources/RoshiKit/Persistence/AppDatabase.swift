@@ -53,12 +53,11 @@ public actor AppDatabase {
 
     public func all<T: DatabaseRecord>(_ type: T.Type) throws -> [T] {
         try loadTable(T.tableName)
-        let decoder = RoshiJSON.makeDecoder()
         let rows = tables[T.tableName] ?? [:]
         return try (tableOrder[T.tableName] ?? []).compactMap { id in
             guard let data = rows[id] else { return nil }
             do {
-                return try decoder.decode(T.self, from: data)
+                return try RoshiJSON.decode(T.self, from: data)
             } catch {
                 throw DatabaseError.corruptTable(T.tableName, underlying: error)
             }
@@ -78,9 +77,8 @@ public actor AppDatabase {
     public func bulkPut<T: DatabaseRecord>(_ records: [T]) throws {
         guard !records.isEmpty else { return }
         try loadTable(T.tableName)
-        let encoder = RoshiJSON.makeEncoder()
         for record in records {
-            let data = try encoder.encode(record)
+            let data = try RoshiJSON.encode(record)
             if tables[T.tableName]?.updateValue(data, forKey: record.id) == nil {
                 tableOrder[T.tableName, default: []].append(record.id)
             }
@@ -112,9 +110,8 @@ public actor AppDatabase {
     public func replaceAll<T: DatabaseRecord>(_ records: [T]) throws {
         tables[T.tableName] = [:]
         tableOrder[T.tableName] = []
-        let encoder = RoshiJSON.makeEncoder()
         for record in records {
-            if tables[T.tableName]?.updateValue(try encoder.encode(record), forKey: record.id) == nil {
+            if tables[T.tableName]?.updateValue(try RoshiJSON.encode(record), forKey: record.id) == nil {
                 tableOrder[T.tableName, default: []].append(record.id)
             }
         }

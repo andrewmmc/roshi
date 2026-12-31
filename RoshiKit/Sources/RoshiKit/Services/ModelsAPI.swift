@@ -265,13 +265,12 @@ public struct ModelsAPI: Sendable {
         guard let database, let stored = try await database.setting(modelsCacheKey) else { return nil }
         guard let timestamp = stored["timestamp"]?.doubleValue, let data = stored["data"] else { return nil }
         if now().timeIntervalSince1970 * 1000 - timestamp > modelsCacheTTL * 1000 { return nil }
-        return try JSONDecoder().decode(FetchedModels.self, from: Data(data.serialized().utf8))
+        return try RoshiJSON.fromJSONValue(FetchedModels.self, data)
     }
 
     private func writeCache(_ models: FetchedModels) async throws {
         guard let database else { return }
-        let encoded = try JSONEncoder().encode(models)
-        let data = try JSONValue.parse(data: encoded)
+        let data = try RoshiJSON.toJSONValue(models)
         try await database.setSetting(
             modelsCacheKey, ["timestamp": .double(now().timeIntervalSince1970 * 1000), "data": data])
     }

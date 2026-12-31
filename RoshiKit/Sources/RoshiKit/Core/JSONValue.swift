@@ -394,11 +394,15 @@ extension JSONValue {
 
     static func formatDouble(_ value: Double) -> String {
         guard value.isFinite else { return "null" }
-        if value.rounded() == value && abs(value) < 1e21 { return String(Int64(value)) }
+        if let integer = Int64(exactly: value) { return String(integer) }
+        if value.rounded() == value && abs(value) < 1e21 { return String(format: "%.0f", value) }
         return "\(value)"
     }
 
     public static func quote(_ string: String) -> String {
+        // Attachments are megabytes of base64, so text with nothing to escape skips the per-character pass.
+        let needsEscape = string.utf8.contains { $0 < 0x20 || $0 == UInt8(ascii: "\"") || $0 == UInt8(ascii: "\\") }
+        guard needsEscape else { return "\"\(string)\"" }
         var result = "\""
         for scalar in string.unicodeScalars {
             switch scalar {
@@ -481,6 +485,10 @@ struct AnyCodingKey: CodingKey {
     var stringValue: String
     var intValue: Int?
     init(_ string: String) { stringValue = string }
+    init(index: Int) {
+        stringValue = "Index \(index)"
+        intValue = index
+    }
     init?(stringValue: String) { self.stringValue = stringValue }
     init?(intValue: Int) {
         stringValue = String(intValue)

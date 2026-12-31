@@ -39,6 +39,12 @@ public struct OrderedHeaders: Sendable, Hashable, Sequence, ExpressibleByDiction
         self.init(elements)
     }
 
+    /// `HTTPURLResponse` gives its fields in random order. Like `Headers` in a browser, this uses lowercase names in
+    /// alphabetical order.
+    public init(responseFields: [AnyHashable: Any]) {
+        self.init(responseFields.map { ("\($0)".lowercased(), "\($1)") }.sorted { $0.0 < $1.0 })
+    }
+
     public var isEmpty: Bool { entries.isEmpty }
     public var count: Int { entries.count }
     public var keys: [String] { entries.map(\.key) }
