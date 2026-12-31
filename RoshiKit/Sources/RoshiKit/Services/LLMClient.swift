@@ -113,10 +113,7 @@ public struct LLMClient: Sendable {
         guard let http = response as? HTTPURLResponse else {
             throw AppError("request.invalidResponse", message: "Invalid response")
         }
-        var responseHeaders = OrderedHeaders()
-        for (key, value) in http.allHeaderFields {
-            responseHeaders["\(key)"] = "\(value)"
-        }
+        let responseHeaders = OrderedHeaders(responseFields: http.allHeaderFields)
 
         func duration() -> Int { Int((Date().timeIntervalSince(started) * 1000).rounded()) }
 

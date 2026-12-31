@@ -57,6 +57,12 @@ import Testing
             ])
     }
 
+    @Test func responseFieldsAreLowercaseAndSorted() {
+        let headers = OrderedHeaders(responseFields: ["X-Request-Id": "1", "Content-Type": "json", "Alt-Svc": "h3"])
+        #expect(headers.keys == ["alt-svc", "content-type", "x-request-id"])
+        #expect(headers["Content-Type"] == "json")
+    }
+
     @Test func headersToRecordSkipsBlankKeys() {
         let record = headersToRecord([HeaderEntry(key: " X-Id ", value: "1"), HeaderEntry(key: "  ", value: "2")])
         #expect(record.entries == [HistoryHeaderEntry(key: "X-Id", value: "1")])
