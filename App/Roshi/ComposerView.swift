@@ -53,10 +53,13 @@ struct ComposerView: View {
                         !supportsStreaming
                             ? L10n.string("request.streamUnsupported") : L10n.string("request.paramInfoStream"))
                 if tokenEstimate > 0 {
-                    Text(L10n.string("request.tokenEstimate", ["count": String(tokenEstimate)]))
+                    Text(L10n.string("request.tokenEstimate", ["count": formatCount(tokenEstimate)]))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .help(L10n.string("request.tokenEstimateDetail", ["count": String(tokenEstimate)]))
+                        .help(
+                            L10n.string(
+                                "request.tokenEstimateDetail",
+                                ["count": L10n.formatNumber(Double(tokenEstimate))]))
                 }
                 Spacer()
                 if model.ui.mainView == .eval {
