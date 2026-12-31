@@ -131,7 +131,7 @@ To install a GitHub release:
 - Multi-turn conversations with system prompts, image attachments, sampling parameters, and custom headers
 - Real-time SSE streaming with raw request and response inspection
 - Token usage, latency, time-to-first-token, throughput, and estimated cost metrics
-- Python and Node.js snippets for supported OpenAI-compatible requests
+- Python, Node.js, and cURL snippets for the active request
 
 ### Organize your work
 

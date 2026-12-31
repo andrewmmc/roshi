@@ -26,6 +26,9 @@ jobs:
       - name: Lint (swift format)
         run: swift format lint --strict --recursive App RoshiKit/Sources RoshiKit/Tests RoshiKit/Package.swift
 
+      - name: Check Xcode project
+        run: ./scripts/check-xcodeproj.sh
+
       - name: Unit tests (RoshiKit)
         working-directory: RoshiKit
         run: swift test --parallel
