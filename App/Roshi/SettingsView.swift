@@ -110,6 +110,9 @@ struct SettingsView: View {
             Text(L10n.string("settings.languageDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Text(L10n.string("settings.darkModeDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Section {
                 Text(L10n.string("settings.resetApplicationDescription"))
                     .foregroundStyle(.secondary)
@@ -125,15 +128,19 @@ struct SettingsView: View {
 
     private var proxy: some View {
         Form {
-            TextField("HTTP", text: $proxyDraft.httpProxy)
+            Text(L10n.string("settings.proxyDescription"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("HTTP_PROXY", text: $proxyDraft.httpProxy, prompt: Text("http://proxy.example:8080"))
             Text(L10n.string("settings.httpProxyDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField("HTTPS", text: $proxyDraft.httpsProxy)
+            TextField("HTTPS_PROXY", text: $proxyDraft.httpsProxy, prompt: Text("http://proxy.example:8080"))
             Text(L10n.string("settings.httpsProxyDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField(L10n.string("settings.noProxy"), text: $proxyDraft.noProxy)
+            TextField(
+                "NO_PROXY", text: $proxyDraft.noProxy, prompt: Text("localhost,127.0.0.1,.internal.example"))
             Text(L10n.string("settings.noProxyDescription"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -739,7 +746,7 @@ struct ProviderEditor: View {
             }
             HStack {
                 Button(L10n.string("common.cancel")) { onCancel?() }
-                Button(isNew ? L10n.string("request.addProvider") : L10n.string("common.save")) {
+                Button(isNew ? L10n.string("request.addProvider") : L10n.string("common.update")) {
                     Task { await saveProvider() }
                 }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

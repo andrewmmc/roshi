@@ -91,7 +91,7 @@ struct EvalView: View {
                         HStack {
                             Text(runner.label)
                             Spacer()
-                            Button(L10n.string("common.delete")) {
+                            Button(L10n.string("common.remove")) {
                                 model.evalRunners.removeAll { $0.id == runner.id }
                             }
                             .disabled(model.evalRunning)
@@ -282,8 +282,9 @@ struct EvalView: View {
                         metrics.durationMs.map { durationMetric($0) },
                         metrics.ttftMs.map { "\(L10n.string("eval.metricTtft")) \(durationMetric($0))" },
                         metrics.tokensPerSec.map { tokensPerSecondMetric($0) },
-                        metrics.promptTokens.map { "\($0) in" },
-                        metrics.completionTokens.map { "\($0) out" },
+                        metrics.promptTokens.map { "\(L10n.string("eval.metricPrompt")) \(formatCount($0))" },
+                        metrics.completionTokens.map { "\(L10n.string("eval.metricCompletion")) \(formatCount($0))" },
+                        metrics.responseChars.map { "\(L10n.string("eval.metricChars")) \(formatCount($0))" },
                         formatCostUsd(metrics.costUsd),
                         metrics.finishReason,
                     ].compactMap { $0 }.joined(separator: " · ")
@@ -317,7 +318,11 @@ struct EvalView: View {
             let left = model.evalResults[first.id], let right = model.evalResults[second.id]
         {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(first.label) \(L10n.string("history.vs")) \(second.label)").font(.headline)
+                HStack {
+                    Text("\(first.label) \(L10n.string("history.vs")) \(second.label)").font(.headline)
+                    Spacer()
+                    Button(L10n.string("eval.clear")) { model.evalCompareIds = [] }
+                }
                 Text(L10n.string("eval.sideBySideMetrics")).font(.caption).foregroundStyle(.secondary)
                 Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 4) {
                     GridRow {
