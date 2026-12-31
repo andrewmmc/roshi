@@ -194,6 +194,12 @@ public final class EnvironmentStore {
         Task { try? await saveSelection(next) }
     }
 
+    /// Restores a saved tab environment only when that environment still exists.
+    public func restoreEnvironment(_ id: String?) {
+        let next = environments.contains { $0.id == id } ? id : nil
+        selectEnvironment(next)
+    }
+
     private func saveSelection(_ id: String?) async throws {
         try await database.setSetting(Self.selectionKey, id.map(JSONValue.string) ?? .null)
     }

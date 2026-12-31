@@ -185,6 +185,19 @@ public final class ProviderStore {
         try await saveSelection()
     }
 
+    /// Restores a saved request tab without substituting another provider or model.
+    /// A missing provider or model stays cleared so the prompt is not sent to a different target.
+    public func applyRequestSelection(providerId: String?, modelId: String?) async throws {
+        let provider = providers.first { $0.id == providerId }
+        selectedProviderId = provider?.id
+        if let provider, let modelId, provider.models.contains(where: { $0.id == modelId }) {
+            selectedModelId = modelId
+        } else {
+            selectedModelId = nil
+        }
+        try await saveSelection()
+    }
+
     public func resetProvider(_ id: String) async throws {
         guard let provider = providers.first(where: { $0.id == id }), provider.isBuiltIn,
             let template = builtinProviders.first(where: { $0.name == provider.name })
