@@ -71,9 +71,7 @@ extension AppModel {
             var imported = 0
             var failure: String?
             for item in items {
-                guard let encoded = try? JSONEncoder().encode(item),
-                    var provider = try? RoshiJSON.decode(ProviderConfig.self, from: encoded)
-                else { continue }
+                guard var provider = try? RoshiJSON.fromJSONValue(ProviderConfig.self, item) else { continue }
                 provider.id = makeID()
                 provider.isBuiltIn = false
                 if provider.apiKey == redactedValue { provider.apiKey = "" }
