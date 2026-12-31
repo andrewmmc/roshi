@@ -34,7 +34,9 @@ struct RoshiApp: App {
                     model.ui.mainView == .eval
                         ? model.evalRunning || model.evalRunners.isEmpty
                         : model.response.isLoading || model.sendDisabledReason != nil)
-                Button(L10n.string("common.cancel")) {
+                Button(
+                    L10n.string(model.ui.mainView == .eval ? "eval.stopAll" : "request.stop")
+                ) {
                     if model.ui.mainView == .eval { model.cancelEval() } else { model.cancelSend() }
                 }
                 .keyboardShortcut(".", modifiers: .command)
@@ -83,8 +85,7 @@ struct RoshiApp: App {
 
     private var colorScheme: ColorScheme? {
         switch model.theme.theme {
-        case .system: nil
-        case .light: .light
+        case .system, .light: .light
         case .dark: .dark
         }
     }

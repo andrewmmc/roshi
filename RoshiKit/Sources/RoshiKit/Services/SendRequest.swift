@@ -43,7 +43,9 @@ public struct SendSession {
             return
         }
         if interpolated.messages.isEmpty {
-            response.failValidation(L10n.string("request.messageRequired"))
+            let message = L10n.string("request.messageRequired")
+            response.failValidation(message)
+            toasts.show(message)
             return
         }
 
@@ -89,13 +91,13 @@ public struct SendSession {
                 response.durationMs = error.durationMs
                 response.statusCode = error.status
                 response.error = L10n.string("response.responseInterrupted")
-                response.errorDetail = error.message
+                response.errorDetail = providerErrorDetail(error.rawResponse) ?? error.message
                 if !partial.content.isEmpty {
                     composer.appendAssistantTurn(partial.content)
                 }
             } else {
                 response.error = L10n.string("request.providerHttpError", ["status": String(error.status)])
-                response.errorDetail = error.message
+                response.errorDetail = providerErrorDetail(error.rawResponse)
                 response.rawRequest = error.rawRequest
                 response.rawResponse = error.rawResponse
                 response.requestUrl = error.requestUrl

@@ -283,6 +283,14 @@ import Testing
         #expect(maskComposerHeaderValue("x-api-key", "short", apiKey: "short") == "••••••••")
         #expect(maskComposerHeaderValue("Content-Type", "application/json", apiKey: "sk") == "application/json")
         #expect(maskSecretForDisplay("sk-secret-key") == "sk-s••••••••ey")
+        #expect(maskHeaderValueForDisplay("Authorization", "Bearer sk-secret-key") == "Bearer sk-s••••••••ey")
+        #expect(maskHeaderValueForDisplay("x-api-key", "short") == "••••••••")
+        #expect(maskHeaderValueForDisplay("Content-Type", "application/json") == "application/json")
+        #expect(
+            providerErrorDetail(["error": ["message": "Incorrect API key"]]) == "Incorrect API key")
+        #expect(providerErrorDetail(["error": "blocked"]) == "blocked")
+        #expect(providerErrorDetail(["message": "nope"]) == "nope")
+        #expect(providerErrorDetail(["ok": true]) == nil)
     }
 
     @Test func historyListPreviewUsesTheLatestUserMessage() {

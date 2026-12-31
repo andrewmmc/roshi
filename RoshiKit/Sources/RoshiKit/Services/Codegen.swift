@@ -10,7 +10,9 @@ public func generateCode(
     language: CodeLanguage, provider: ProviderConfig, request: NormalizedRequest, customHeaders: OrderedHeaders?
 ) -> String {
     let adapter = adapter(for: provider, model: request.model)
-    let url = adapter.buildRequestUrl(provider, request: request)
+    let builtURL = adapter.buildRequestUrl(provider, request: request)
+    let url =
+        redactUrlQueryParams(redactApiKeyInString(builtURL, apiKey: provider.apiKey) ?? builtURL) ?? builtURL
     var headers = adapter.buildRequestHeaders(
         provider, customHeaders: mergeHeaderRecords(provider.customHeaders, customHeaders))
     let body = adapter.buildRequestBody(request, provider: provider)

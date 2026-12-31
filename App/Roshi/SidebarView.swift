@@ -20,18 +20,25 @@ struct SidebarView: View {
             if model.ui.mainView == .eval {
                 evals
             } else {
-                Picker("", selection: $model.ui.sidebarSection) {
-                    Text(L10n.string("navigation.history")).tag(SidebarSection.history)
-                    Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
-                    Text(L10n.string("navigation.eval")).tag(SidebarSection.evals)
+                HStack {
+                    Picker("", selection: $model.ui.sidebarSection) {
+                        Text(L10n.string("navigation.history")).tag(SidebarSection.history)
+                        Text(L10n.string("navigation.collections")).tag(SidebarSection.collections)
+                    }
+                    .pickerStyle(.segmented)
+                    Button {
+                        model.requestNewRequest()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .help(L10n.string("navigation.newRequest"))
+                    .accessibilityLabel(L10n.string("navigation.newRequest"))
                 }
-                .pickerStyle(.segmented)
                 .padding(8)
 
                 switch model.ui.sidebarSection {
-                case .history: history
                 case .collections: collections
-                case .evals: evals
+                case .history, .evals: history
                 }
             }
         }
@@ -94,7 +101,11 @@ struct SidebarView: View {
                             .labelsHidden()
                         }
                         Button {
-                            model.requestRestoreHistory(entry)
+                            if model.historyCompareMode {
+                                model.toggleHistoryCompare(entry.id)
+                            } else {
+                                model.requestRestoreHistory(entry)
+                            }
                         } label: {
                             VStack(alignment: .leading) {
                                 Text("\(entry.providerName) / \(entry.modelId)")
@@ -242,12 +253,21 @@ struct SidebarView: View {
     private var evals: some View {
         VStack {
             HStack {
-                TextField(L10n.string("eval.searchCollectionsAria"), text: $model.evalSearch)
+                TextField(L10n.string("collections.search"), text: $model.evalSearch)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(L10n.string("eval.searchCollectionsAria"))
                 Button(L10n.string("collections.newFolder")) {
                     model.nameDraft = ""
                     model.namePrompt = .newEvalFolder
                 }
+                Button {
+                    model.beginSaveEvalRun()
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                }
+                .disabled(!model.canSaveCurrentEvalRun)
+                .help(L10n.string("eval.saveCurrentRun"))
+                .accessibilityLabel(L10n.string("eval.saveCurrentRun"))
             }
             .padding(.horizontal, 8)
             List {
@@ -356,11 +376,11 @@ struct SidebarView: View {
             }
             Menu(L10n.string("collections.folder")) {
                 Button(L10n.string("collections.ungrouped")) {
-                    Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: nil) }
+                    Task { await model.moveSavedRequest(saved.id, to: nil) }
                 }
                 ForEach(model.collections.collections) { collection in
                     Button(collection.name) {
-                        Task { _ = try? await model.collections.moveSavedRequest(saved.id, to: collection.id) }
+                        Task { await model.moveSavedRequest(saved.id, to: collection.id) }
                     }
                 }
             }
@@ -434,11 +454,11 @@ struct SidebarView: View {
             }
             Menu(L10n.string("collections.folder")) {
                 Button(L10n.string("collections.ungrouped")) {
-                    Task { try? await model.evalRuns.moveRun(record.id, to: nil) }
+                    Task { await model.moveEvalRun(record.id, to: nil) }
                 }
                 ForEach(model.evalRuns.collections) { collection in
                     Button(collection.name) {
-                        Task { try? await model.evalRuns.moveRun(record.id, to: collection.id) }
+                        Task { await model.moveEvalRun(record.id, to: collection.id) }
                     }
                 }
             }
@@ -519,13 +539,17 @@ struct SidebarView: View {
             case .collection(let id, _):
                 let deleted = try await model.collections.deleteCollection(id)
                 model.forgetDeletedSavedRequests(deleted, collectionId: id)
+                model.toasts.show(L10n.string("collections.folderDeleted"))
             case .savedRequest(let id, _):
                 try await model.collections.deleteSavedRequest(id)
                 model.forgetDeletedSavedRequests([id])
+                model.toasts.show(L10n.string("collections.requestDeleted"))
             case .evalFolder(let id, _):
                 try await model.evalRuns.deleteCollection(id)
+                model.toasts.show(L10n.string("eval.folderDeletedToast"))
             case .evalRun(let id, _):
                 try await model.evalRuns.remove(id)
+                model.toasts.show(L10n.string("eval.runDeletedToast"))
             case nil:
                 break
             }
@@ -610,7 +634,7 @@ private func evalRunSummary(_ record: EvalRunRecord) -> String {
 
 private func httpStatusFilterLabel(_ value: HistoryStatusCodeClassFilter) -> String {
     switch value {
-    case .all: L10n.string("history.anyHttpStatus")
+    case .all: L10n.string("history.anyHttp")
     case .none: L10n.string("history.noStatus")
     case .xx2, .xx3, .xx4, .xx5: value.rawValue
     }

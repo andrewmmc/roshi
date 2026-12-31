@@ -99,7 +99,6 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Picker(L10n.string("settings.appearance"), selection: themeBinding) {
-                Text(L10n.string("settings.themeSystem")).tag(ThemePreference.system)
                 Text(L10n.string("settings.themeLight")).tag(ThemePreference.light)
                 Text(L10n.string("settings.darkMode")).tag(ThemePreference.dark)
             }
@@ -415,15 +414,23 @@ struct SettingsView: View {
             }
             Spacer()
             if added {
-                Button(L10n.string("common.delete")) {
+                Button(L10n.string("models.added")) {
                     Task {
                         try? await model.providers.removeModel(providerId: provider.id, modelId: item.id)
                     }
                 }
+                .accessibilityLabel(
+                    L10n.string(
+                        "models.removeModelNamed",
+                        ["name": item.displayName.isEmpty ? item.id : item.displayName])
+                )
             } else if provider.isBuiltIn {
-                Button(L10n.string("providers.addModel")) {
+                Button(L10n.string("common.add")) {
                     Task { try? await model.providers.addModel(providerId: provider.id, model: item) }
                 }
+                .accessibilityLabel(
+                    L10n.string(
+                        "models.addModelNamed", ["name": item.displayName.isEmpty ? item.id : item.displayName]))
             }
         }
     }
@@ -684,7 +691,7 @@ struct ProviderEditor: View {
                 model.ui.openModelMarket(providerId: provider.id)
             }
             .disabled(isNew)
-            Button(L10n.string("providers.protocol")) { showAdvanced.toggle() }
+            Button(L10n.string("providers.advancedSettings")) { showAdvanced.toggle() }
             if showAdvanced {
                 if type == .openAICompatible {
                     Picker(L10n.string("providers.protocol"), selection: $providerProtocol) {
@@ -705,7 +712,6 @@ struct ProviderEditor: View {
                 .disabled(provider.isBuiltIn)
                 if authType == .apiKeyHeader {
                     TextField(L10n.string("providers.headerName"), text: $headerName)
-                        .disabled(provider.isBuiltIn)
                 }
                 if providerProtocol != .openAIResponses {
                     TextField(L10n.string("providers.chatEndpoint"), text: $chatEndpoint)
@@ -720,6 +726,13 @@ struct ProviderEditor: View {
                     HStack {
                         TextField(L10n.string("request.customHeaderName"), text: $headers[index].key)
                         TextField(L10n.string("request.customHeaderValue"), text: $headers[index].value)
+                        Button(role: .destructive) {
+                            headers.remove(at: index)
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .help(L10n.string("request.removeHeader"))
+                        .accessibilityLabel(L10n.string("request.removeHeader"))
                     }
                 }
                 Button(L10n.string("request.addHeader")) { headers.append(HeaderEntry()) }

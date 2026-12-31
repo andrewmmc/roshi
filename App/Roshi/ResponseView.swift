@@ -165,7 +165,10 @@ struct ResponseView: View {
                             }
                         }
                         if model.response.isStreaming {
-                            Text(transcript.assistantContent).textSelection(.enabled)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(transcript.assistantContent).textSelection(.enabled)
+                                streamingIndicator
+                            }
                         } else {
                             renderedMessage(transcript.assistantContent)
                         }
@@ -238,6 +241,16 @@ struct ResponseView: View {
         }
     }
 
+    private var streamingIndicator: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
+                Circle().frame(width: 5, height: 5)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(L10n.string("response.streamingAria"))
+    }
+
     private func roleLabel(_ role: MessageRole) -> String {
         switch role {
         case .user: L10n.string("request.user")
@@ -305,15 +318,29 @@ struct ResponseView: View {
                     Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
                 }
             }
-            ScrollView {
-                JsonHighlightView(json: activeJSON.isEmpty ? "—" : activeJSON)
+            if activeJSON.isEmpty {
+                Text(
+                    L10n.string(
+                        "response.noDataAvailable",
+                        [
+                            "label": L10n.string(
+                                rawTab == .request ? "response.request" : "response.title")
+                        ])
+                )
+                .foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    JsonHighlightView(json: activeJSON)
+                }
             }
         }
     }
 
     private var headerList: some View {
         let safeURL = redactUrlQueryParams(model.response.requestUrl) ?? ""
-        let requestHeaders = redactHeaders(model.response.requestHeaders)?.entries ?? []
+        let requestHeaders = (model.response.requestHeaders?.entries ?? []).map {
+            HistoryHeaderEntry(key: $0.key, value: maskHeaderValueForDisplay($0.key, $0.value))
+        }
         let responseHeaders = model.response.responseHeaders?.entries ?? []
         let shownHeaders = headerTab == .request ? requestHeaders : responseHeaders
         return VStack(alignment: .leading, spacing: 8) {
@@ -344,6 +371,9 @@ struct ResponseView: View {
                             Text(safeURL).font(.caption).textSelection(.enabled)
                             Button(L10n.string("common.copyToClipboard")) { model.copyText(safeURL) }
                         }
+                    }
+                    if shownHeaders.isEmpty {
+                        Text(L10n.string("response.noHeaders")).foregroundStyle(.secondary)
                     }
                     ForEach(shownHeaders, id: \.key) { entry in
                         headerRow(entry)
