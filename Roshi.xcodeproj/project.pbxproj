@@ -1,0 +1,438 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0470B5EAEAC4DFB2D4963CDB /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB4E0DDCC100DA89310F40AB /* ContentView.swift */; };
+		1C2D64B75A0381AFDAB68DCC /* DiffViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E0B2015D52B24F34A3A69F /* DiffViews.swift */; };
+		35D22C1ACAB17F9F3D0751CE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AC62FABBC575AFB5AC9A0197 /* Assets.xcassets */; };
+		3CD859BBE748F3482AB3FC22 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6BC2422FC4636EEA27D461B /* AppModel.swift */; };
+		3FA87AEF749B15B1F40E2924 /* CommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695F8D31497AF7E8CFCB13DC /* CommandPaletteView.swift */; };
+		448CB22A13B7538762799F42 /* LibrarySheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FB1AF01AFB1931B50AFEB6B /* LibrarySheets.swift */; };
+		45983623100BB15C208999AB /* RoshiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1C091281C816EDEC5185EF /* RoshiApp.swift */; };
+		578CE4B290389DC25A7071B7 /* ResponseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 457419E3210D0B6BE8252A72 /* ResponseView.swift */; };
+		7E0AE69355588EA8B68447B3 /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31423920C5687167BEBD4CE /* ComposerView.swift */; };
+		B4CBBAC57549222B59D6FEA9 /* EvalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF9155DAFCC5E97598321FF /* EvalView.swift */; };
+		BCBCCC3473FC597EA81ABD37 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C3F436E46259345805861D /* SidebarView.swift */; };
+		C81333E38AC6C6B3877D6E97 /* RoshiKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0C3116CC2F0106FBC956BCC1 /* RoshiKit */; };
+		D6B7910CA38D67784244ABFE /* FirstRunChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F4A4B645A157FD17F9A8742 /* FirstRunChecklist.swift */; };
+		D788AF63637D99C84C4C45E7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06B91CBD44FEA9E3317323E /* SettingsView.swift */; };
+		F69AD1BF859BAC170546BA90 /* PaletteCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29BD471DF12228F66A5F7BF /* PaletteCommands.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		3323FF8BED500E73A0B884BC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		37C3F436E46259345805861D /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		457419E3210D0B6BE8252A72 /* ResponseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponseView.swift; sourceTree = "<group>"; };
+		695F8D31497AF7E8CFCB13DC /* CommandPaletteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPaletteView.swift; sourceTree = "<group>"; };
+		77317F828B4B4BD531C640B4 /* Roshi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Roshi.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B1C091281C816EDEC5185EF /* RoshiApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoshiApp.swift; sourceTree = "<group>"; };
+		8BD992C0FA4031DA26C0BE46 /* RoshiKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = RoshiKit; path = RoshiKit; sourceTree = SOURCE_ROOT; };
+		8F4A4B645A157FD17F9A8742 /* FirstRunChecklist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunChecklist.swift; sourceTree = "<group>"; };
+		90E0B2015D52B24F34A3A69F /* DiffViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffViews.swift; sourceTree = "<group>"; };
+		9836659AFA5E0D52109D2144 /* Roshi.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Roshi.entitlements; sourceTree = "<group>"; };
+		9FB1AF01AFB1931B50AFEB6B /* LibrarySheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySheets.swift; sourceTree = "<group>"; };
+		AC62FABBC575AFB5AC9A0197 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C29BD471DF12228F66A5F7BF /* PaletteCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaletteCommands.swift; sourceTree = "<group>"; };
+		C6BC2422FC4636EEA27D461B /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		D06B91CBD44FEA9E3317323E /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+		EFF9155DAFCC5E97598321FF /* EvalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EvalView.swift; sourceTree = "<group>"; };
+		F31423920C5687167BEBD4CE /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
+		FB4E0DDCC100DA89310F40AB /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DE968D469D36EC5A11BED840 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C81333E38AC6C6B3877D6E97 /* RoshiKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		249141E454C0A7512AA32FDB /* App */ = {
+			isa = PBXGroup;
+			children = (
+				48F88BCD95804B5822F54A36 /* Roshi */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		36460B08D4D2E4CB292C444A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				77317F828B4B4BD531C640B4 /* Roshi.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		48F88BCD95804B5822F54A36 /* Roshi */ = {
+			isa = PBXGroup;
+			children = (
+				F3E0E417B498863D5EBAD0C2 /* Resources */,
+				C6BC2422FC4636EEA27D461B /* AppModel.swift */,
+				695F8D31497AF7E8CFCB13DC /* CommandPaletteView.swift */,
+				F31423920C5687167BEBD4CE /* ComposerView.swift */,
+				FB4E0DDCC100DA89310F40AB /* ContentView.swift */,
+				90E0B2015D52B24F34A3A69F /* DiffViews.swift */,
+				EFF9155DAFCC5E97598321FF /* EvalView.swift */,
+				8F4A4B645A157FD17F9A8742 /* FirstRunChecklist.swift */,
+				3323FF8BED500E73A0B884BC /* Info.plist */,
+				9FB1AF01AFB1931B50AFEB6B /* LibrarySheets.swift */,
+				C29BD471DF12228F66A5F7BF /* PaletteCommands.swift */,
+				457419E3210D0B6BE8252A72 /* ResponseView.swift */,
+				9836659AFA5E0D52109D2144 /* Roshi.entitlements */,
+				7B1C091281C816EDEC5185EF /* RoshiApp.swift */,
+				D06B91CBD44FEA9E3317323E /* SettingsView.swift */,
+				37C3F436E46259345805861D /* SidebarView.swift */,
+			);
+			path = Roshi;
+			sourceTree = "<group>";
+		};
+		5FA2FA2768E12489648C32C5 = {
+			isa = PBXGroup;
+			children = (
+				249141E454C0A7512AA32FDB /* App */,
+				A576850B951413C6D08CB689 /* Config */,
+				98957D0502584B6B5F49EF75 /* Packages */,
+				36460B08D4D2E4CB292C444A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		98957D0502584B6B5F49EF75 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				8BD992C0FA4031DA26C0BE46 /* RoshiKit */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		A576850B951413C6D08CB689 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		F3E0E417B498863D5EBAD0C2 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				AC62FABBC575AFB5AC9A0197 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		901E58AF92AF42834139D629 /* Roshi */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A231D053489C5E8DB60F14D /* Build configuration list for PBXNativeTarget "Roshi" */;
+			buildPhases = (
+				EACC32826E50D42D54F29112 /* Sources */,
+				3AC82392C629954458CE6741 /* Resources */,
+				DE968D469D36EC5A11BED840 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Roshi;
+			packageProductDependencies = (
+				0C3116CC2F0106FBC956BCC1 /* RoshiKit */,
+			);
+			productName = Roshi;
+			productReference = 77317F828B4B4BD531C640B4 /* Roshi.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		85DA2D03D14EA32CE578227B /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					901E58AF92AF42834139D629 = {
+						DevelopmentTeam = XKK7J9PRAG;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = EE0B394B7C3EDD89CF66CB45 /* Build configuration list for PBXProject "Roshi" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 5FA2FA2768E12489648C32C5;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				8EFB35453940A431EF22120C /* XCLocalSwiftPackageReference "RoshiKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 36460B08D4D2E4CB292C444A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				901E58AF92AF42834139D629 /* Roshi */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		3AC82392C629954458CE6741 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				35D22C1ACAB17F9F3D0751CE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		EACC32826E50D42D54F29112 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3CD859BBE748F3482AB3FC22 /* AppModel.swift in Sources */,
+				3FA87AEF749B15B1F40E2924 /* CommandPaletteView.swift in Sources */,
+				7E0AE69355588EA8B68447B3 /* ComposerView.swift in Sources */,
+				0470B5EAEAC4DFB2D4963CDB /* ContentView.swift in Sources */,
+				1C2D64B75A0381AFDAB68DCC /* DiffViews.swift in Sources */,
+				B4CBBAC57549222B59D6FEA9 /* EvalView.swift in Sources */,
+				D6B7910CA38D67784244ABFE /* FirstRunChecklist.swift in Sources */,
+				448CB22A13B7538762799F42 /* LibrarySheets.swift in Sources */,
+				F69AD1BF859BAC170546BA90 /* PaletteCommands.swift in Sources */,
+				578CE4B290389DC25A7071B7 /* ResponseView.swift in Sources */,
+				45983623100BB15C208999AB /* RoshiApp.swift in Sources */,
+				D788AF63637D99C84C4C45E7 /* SettingsView.swift in Sources */,
+				BCBCCC3473FC597EA81ABD37 /* SidebarView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		357F059CB59BD5F34DDA28CF /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = XKK7J9PRAG;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		729AC12E9BAC3421A23F60C6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/Roshi/Roshi.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = App/Roshi/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.roshi.desktop;
+				PRODUCT_NAME = Roshi;
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		9CA18D9EA79C4DC3B215AFA2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = App/Roshi/Roshi.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = App/Roshi/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.roshi.desktop;
+				PRODUCT_NAME = Roshi;
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		C76AC3F64106E1D4DADBD47F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D7C0A87D397ED0245EB1EF3D /* Version.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = XKK7J9PRAG;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7A231D053489C5E8DB60F14D /* Build configuration list for PBXNativeTarget "Roshi" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				729AC12E9BAC3421A23F60C6 /* Debug */,
+				9CA18D9EA79C4DC3B215AFA2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		EE0B394B7C3EDD89CF66CB45 /* Build configuration list for PBXProject "Roshi" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C76AC3F64106E1D4DADBD47F /* Debug */,
+				357F059CB59BD5F34DDA28CF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		8EFB35453940A431EF22120C /* XCLocalSwiftPackageReference "RoshiKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = RoshiKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0C3116CC2F0106FBC956BCC1 /* RoshiKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RoshiKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 85DA2D03D14EA32CE578227B /* Project object */;
+}

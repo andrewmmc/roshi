@@ -4,13 +4,13 @@ Drives App Store Connect metadata releases for Roshi (macOS).
 
 The binary itself is built, signed, and uploaded to App Store Connect by
 [`.github/workflows/appstore.yml`](../.github/workflows/appstore.yml) via
-`productbuild` + `altool`. Fastlane only handles the App Store version +
+`xcodebuild archive` / `-exportArchive` + `altool`. Fastlane only handles the App Store version +
 localized release notes.
 
 ## Lanes
 
 - `fastlane mac release_appstore` — create the App Store version for the
-  current `package.json` version, attach the latest processed TestFlight
+  current `MARKETING_VERSION` in `Config/Version.xcconfig`, attach the latest processed TestFlight
   build, and upload `metadata/<locale>/release_notes.txt` for every supported
   locale. Does **not** submit for review by default.
 - `fastlane mac release_appstore_dry_run` — `deliver --verify-only`, useful
@@ -28,7 +28,7 @@ bundle exec fastlane mac release_appstore \
 
 | Option              | Default                           | Notes                                     |
 | ------------------- | --------------------------------- | ----------------------------------------- |
-| `version`           | `package.json` version            | App Store version to create / update.     |
+| `version`           | `Config/Version.xcconfig` version | App Store version to create / update.     |
 | `build_number`      | latest processed TestFlight build | Override when multiple builds exist.      |
 | `release_type`      | `manual`                          | `manual` \| `automatic` \| `phased`.      |
 | `submit_for_review` | `false`                           | Set `true` to also submit for App Review. |

@@ -2,13 +2,10 @@ pre-commit:
   parallel: false
   jobs:
     - name: format
-      run: bash ./scripts/run-with-node.sh "npx prettier --write --ignore-unknown {staged_files}"
+      glob: "*.swift"
+      run: swift format --in-place {staged_files}
       stage_fixed: true
 
     - name: lint
-      glob: '*.{js,jsx,ts,tsx}'
-      run: bash ./scripts/run-with-node.sh "npx eslint --fix {staged_files}"
-      stage_fixed: true
-
-    - name: typecheck
-      run: bash ./scripts/run-with-node.sh "npm run typecheck"
+      glob: "*.swift"
+      run: swift format lint --strict {staged_files}

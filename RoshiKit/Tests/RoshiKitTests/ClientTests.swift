@@ -1,0 +1,140 @@
+import Foundation
+import Testing
+
+@testable import RoshiKit
+
+final class MockURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) -> (Int, String, String))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let result = Self.handler?(request) ?? (500, "text/plain", "missing mock")
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: result.0, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": result.1])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(result.2.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+func mockSession() -> URLSession {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [MockURLProtocol.self]
+    return URLSession(configuration: config)
+}
+
+@Suite(.serialized) struct ClientTests {
+    @Test func parsesSSE() {
+        var parser = SSEParser()
+        #expect(parser.push("data: one\n\ndata: tw") == ["one"])
+        #expect(parser.push("o\r\n\r\n") == ["two"])
+        #expect(parser.push(": comment\ndata: [DONE]\n\n") == ["[DONE]"])
+        #expect(parser.finish().isEmpty)
+    }
+
+    @Test func nonStreamingRequest() async throws {
+        MockURLProtocol.handler = { request in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk")
+            return (
+                200, "application/json",
+                #"{"id":"c1","model":"gpt-4o","choices":[{"message":{"content":"pong"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}"#
+            )
+        }
+        let client = LLMClient(session: mockSession())
+        let result = try await client.send(
+            SendRequestOptions(provider: provider(), request: request(model: "gpt-4o")))
+        #expect(result.response.content == "pong")
+        #expect(result.statusCode == 200)
+        #expect(result.requestUrl.hasSuffix("/chat/completions"))
+    }
+
+    @Test func streamingRequest() async throws {
+        MockURLProtocol.handler = { _ in
+            let body = """
+                data: {"id":"s","model":"gpt-4o","choices":[{"delta":{"content":"he"},"finish_reason":null}]}
+
+                data: {"choices":[{"delta":{"content":"llo"},"finish_reason":"stop"}]}
+
+                data: [DONE]
+
+                """
+            return (200, "text/event-stream", body)
+        }
+        let client = LLMClient(session: mockSession())
+        let result = try await client.send(
+            SendRequestOptions(provider: provider(), request: request(model: "gpt-4o", stream: true)))
+        #expect(result.response.content == "hello")
+        #expect(result.response.finishReason == "stop")
+    }
+
+    @Test func httpError() async {
+        MockURLProtocol.handler = { _ in (401, "application/json", #"{"error":{"message":"nope"}}"#) }
+        let client = LLMClient(session: mockSession())
+        do {
+            _ = try await client.send(SendRequestOptions(provider: provider(), request: request(model: "gpt-4o")))
+            Issue.record("expected error")
+        } catch let error as RequestError {
+            #expect(error.status == 401)
+            #expect(error.message.contains("401"))
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+    }
+
+    @Test func parsesModelCatalog() {
+        let data: JSONValue = [
+            "openai": [
+                "models": [
+                    "gpt-4o": [
+                        "id": "gpt-4o", "name": "GPT-4o", "release_date": "2024-05-13",
+                        "modalities": ["input": ["text", "image"], "output": ["text"]],
+                        "limit": ["context": 128000, "output": 16384],
+                        "cost": ["input": 2.5, "output": 10],
+                    ],
+                    "text-embedding-3-small": [
+                        "name": "embed", "modalities": ["output": ["text"]],
+                    ],
+                    "old": ["name": "old", "status": "deprecated", "modalities": ["output": ["text"]]],
+                ]
+            ],
+            "google": [
+                "models": [
+                    "gemini-2.5-pro": [
+                        "name": "Gemini", "modalities": ["input": ["text"], "output": ["text"]], "reasoning": true,
+                    ],
+                    "imagen-3": ["name": "Imagen", "modalities": ["output": ["text", "image"]]],
+                ]
+            ],
+        ]
+        let models = parseModelsResponse(data)
+        #expect(models.openai.map(\.id) == ["gpt-4o"])
+        #expect(models.openai[0].pricing?.inputPerMTokens == 2.5)
+        #expect(models.google.map(\.id) == ["gemini-2.5-pro"])
+        #expect(models.openrouter.map(\.id) == ["openrouter/auto", "openrouter/free"])
+        #expect(providerModelsKey("Google Gemini") == "google")
+    }
+
+    @Test func proxyDictionary() {
+        let empty = ProxyConfig().proxyDictionary()
+        #expect(empty == nil)
+        let config = ProxyConfig(
+            httpProxy: "http://127.0.0.1:8080", httpsProxy: "proxy.local:8443", noProxy: "localhost, 127.0.0.1")
+        let dictionary = config.proxyDictionary()
+        #expect(dictionary?[kCFNetworkProxiesHTTPProxy as String] as? String == "127.0.0.1")
+        #expect(dictionary?[kCFNetworkProxiesHTTPSPort as String] as? Int == 8443)
+        #expect((dictionary?[kCFNetworkProxiesExceptionsList as String] as? [String])?.contains("localhost") == true)
+        #expect(
+            logSafeRequestUrl(provider(auth: .queryParam), "https://x.test?key=sk") == "https://x.test?key=[REDACTED]")
+    }
+
+    @Test func builtins() {
+        #expect(builtinProviders.map(\.name) == ["OpenAI", "Anthropic", "Google Gemini", "OpenRouter"])
+        #expect(createCustomProviderTemplate().isBuiltIn == false)
+        #expect(maxCustomProviders == 3)
+    }
+}

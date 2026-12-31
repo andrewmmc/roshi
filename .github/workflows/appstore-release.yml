@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: App Store version to release (defaults to package.json version)
+        description: App Store version to release (defaults to MARKETING_VERSION in Config/Version.xcconfig)
         required: false
         type: string
       build_number:
@@ -84,7 +84,7 @@ jobs:
           if [ -n "${{ inputs.version }}" ]; then
             echo "value=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            v="$(node -p "require('./package.json').version")"
+            v="$(sed -n 's/^MARKETING_VERSION = //p' Config/Version.xcconfig)"
             echo "value=$v" >> "$GITHUB_OUTPUT"
           fi
 

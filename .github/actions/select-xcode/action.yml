@@ -1,0 +1,14 @@
+name: Select Xcode
+description: Select the newest installed Xcode so builds use the latest macOS SDK and Swift toolchain.
+
+runs:
+  using: composite
+  steps:
+    - name: Select newest Xcode
+      shell: bash
+      run: |
+        xcode="$(ls -d /Applications/Xcode*.app | grep -E 'Xcode(_[0-9.]+)?\.app$' | sort -V | tail -1)"
+        echo "Using $xcode"
+        sudo xcode-select -s "$xcode/Contents/Developer"
+        xcodebuild -version
+        swift --version

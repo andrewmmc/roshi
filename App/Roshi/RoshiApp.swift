@@ -1,0 +1,70 @@
+import RoshiKit
+import SwiftUI
+
+@main
+struct RoshiApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView(model: model)
+                .frame(minWidth: 980, minHeight: 640)
+                .preferredColorScheme(colorScheme)
+                .task { await model.bootstrap() }
+        }
+        .defaultSize(width: 1280, height: 840)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button(L10n.string("navigation.newTab")) { model.addTab() }
+                    .keyboardShortcut("t", modifiers: .command)
+                Button(L10n.string("navigation.newRequest")) { model.newRequest() }
+                    .keyboardShortcut("n", modifiers: .command)
+            }
+            CommandMenu(L10n.string("navigation.request")) {
+                Button(L10n.string("request.send")) { model.send() }
+                    .keyboardShortcut(.return, modifiers: .command)
+                Button(L10n.string("common.cancel")) { model.cancelSend() }
+                    .keyboardShortcut(".", modifiers: .command)
+                Button(L10n.string("navigation.cmdDuplicateTab")) { model.duplicateTab() }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button(L10n.string("navigation.cmdCloseTab")) { model.closeActiveTab() }
+                    .keyboardShortcut("w", modifiers: .command)
+                Button(L10n.string("navigation.shortcutNextTab")) { model.selectAdjacentTab(1) }
+                    .keyboardShortcut(.tab, modifiers: .control)
+                Button(L10n.string("navigation.shortcutPreviousTab")) { model.selectAdjacentTab(-1) }
+                    .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                Button(L10n.string("navigation.cmdSearchHistory")) {
+                    model.ui.openSidebarSection(.history)
+                    model.ui.historySearchFocusGen += 1
+                }
+                .keyboardShortcut("p", modifiers: .command)
+                Button(L10n.string("navigation.cmdCopyResponse")) { model.copyActiveResponse() }
+                    .keyboardShortcut("c", modifiers: .option)
+            }
+            CommandGroup(after: .toolbar) {
+                Button(L10n.string("navigation.shortcutCommandPalette")) { model.ui.setCommandPaletteOpen(true) }
+                    .keyboardShortcut("k", modifiers: .command)
+                Button(L10n.string("navigation.cmdToggleTheme")) { model.toggleTheme() }
+                    .keyboardShortcut("t", modifiers: .option)
+            }
+            CommandGroup(replacing: .help) {
+                Button(L10n.string("navigation.keyboardShortcuts")) { model.ui.shortcutsOpen = true }
+                    .keyboardShortcut("?", modifiers: [])
+                Button(L10n.string("about.title")) { model.ui.aboutOpen = true }
+            }
+        }
+
+        Settings {
+            SettingsView(model: model)
+                .frame(minWidth: 980, idealWidth: 1040, minHeight: 680, idealHeight: 720)
+        }
+    }
+
+    private var colorScheme: ColorScheme? {
+        switch model.theme.theme {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}

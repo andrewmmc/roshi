@@ -42,7 +42,7 @@ Use Roshi with OpenAI, Anthropic, Google Gemini, OpenRouter, or any OpenAI-compa
 | ----------------- | -------------------------------------------------------------------------------------------- |
 | Providers         | OpenAI, Anthropic, Google Gemini, OpenRouter, and OpenAI-compatible APIs                     |
 | Core workflow     | Compose → send → inspect → compare → evaluate                                                |
-| Data storage      | Local IndexedDB; no Roshi backend, account, telemetry, or hosted key storage                 |
+| Data storage      | Local JSON files and the Keychain; no Roshi backend, account, telemetry, or hosted storage   |
 | Desktop platforms | macOS on Apple Silicon and Intel                                                             |
 | Model evaluation  | Side-by-side runs, manual ratings, LLM-as-judge scoring, response diffs, and CSV/JSON export |
 
@@ -55,10 +55,10 @@ Use Roshi with OpenAI, Anthropic, Google Gemini, OpenRouter, or any OpenAI-compa
 
 ## Screenshots
 
-These are current views from the shipping app.
+These views are from the native macOS app.
 
 <p align="center">
-  <img src="./assets/screenshot-1.png" alt="Roshi composer showing a multi-turn OpenAI request and its raw JSON response" width="92%" />
+  <img src="./assets/screenshot-1.png" alt="Roshi native composer with history, parameters, and the response pane" width="92%" />
 </p>
 <p align="center">
   <strong>Compose, send, and inspect in one workspace</strong><br />
@@ -75,37 +75,37 @@ These are current views from the shipping app.
       </p>
     </td>
     <td width="50%" valign="top">
-      <img src="./assets/screenshot-3.png" alt="Roshi provider editor showing API key, base URL, protocol, authentication, and custom headers" />
+      <img src="./assets/screenshot-3.png" alt="Roshi provider editor showing protocol, authentication, endpoints, and custom headers" />
       <p>
         <strong>Configure compatible endpoints</strong><br />
-        Control the base URL, protocol, authentication, custom headers, and model list. Credentials are stored locally.
+        Control the base URL, protocol, authentication, custom headers, and model list. Credentials stay in the Keychain.
       </p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="./assets/screenshot-4.png" alt="Roshi Eval results comparing OpenAI, Anthropic, and Google Gemini outputs and metrics" />
+      <img src="./assets/screenshot-4.png" alt="Roshi Eval workspace with runner controls, judge toggle, and comparison pane" />
       <p>
         <strong>Run one prompt across several models</strong><br />
-        Compare output, latency, time to first token, throughput, token counts, estimated cost, ratings, and judge scores.
+        Add runners, compare latency, time to first token, throughput, token counts, estimated cost, ratings, and judge scores.
       </p>
     </td>
     <td width="50%" valign="top">
-      <img src="./assets/screenshot-5.png" alt="Roshi Eval comparison showing a word-level diff and metrics for two model responses" />
+      <img src="./assets/screenshot-5.png" alt="Roshi command palette listing send, tab, search, and theme commands" />
       <p>
-        <strong>Inspect differences, not just answers</strong><br />
-        Select two results for a word-level diff and a direct comparison of performance and usage metrics.
+        <strong>Run commands from the keyboard</strong><br />
+        Open the command palette to send, manage tabs, search history, or toggle the theme.
       </p>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="./assets/screenshot-6.png" alt="Roshi LLM-as-judge settings with a selected judge model, custom rubric, and scored Eval results" width="92%" />
+  <img src="./assets/screenshot-6.png" alt="Roshi history filters for provider, model, status code, date, folder, and saved request" width="92%" />
 </p>
 <p align="center">
-  <strong>Apply your own evaluation rubric</strong><br />
-  Choose a separate judge model to score candidates for qualities such as helpfulness, accuracy, and clarity, and select a winner.
+  <strong>Find a previous request</strong><br />
+  Filter history by provider, model, status, date, folder, or saved request, then restore or compare it.
 </p>
 
 ## Install
@@ -123,8 +123,6 @@ To install a GitHub release:
 2. Open it and drag **Roshi** to **Applications**.
 3. If macOS blocks the first launch, open **System Settings → Privacy & Security** and select **Open Anyway**.
 4. Add a provider API key and start testing.
-
-> The browser build is intended for development. It only works with CORS-enabled providers; use the desktop app for full provider compatibility.
 
 ## Features
 
@@ -155,10 +153,7 @@ To install a GitHub release:
 
 Roshi is open source under the [MIT License](LICENSE). It has no backend, account system, telemetry, or hosted dependency. The desktop app calls provider APIs directly, and [CI](https://github.com/andrewmmc/roshi/actions/workflows/ci.yml) checks formatting, linting, tests, and production builds.
 
-API keys are stored **unencrypted** in local IndexedDB:
-
-- **Desktop (recommended for real keys):** keys are sent directly to the selected provider, never through Roshi infrastructure. The Tauri app uses a restrictive Content Security Policy.
-- **Web or self-hosted:** an XSS vulnerability on the hosting origin could read stored keys. Use the browser build for development and testing, not for production secrets.
+API keys are stored in the macOS Keychain and sent directly to the selected provider. Roshi has no server that sees those keys.
 
 ## Development
 
@@ -166,36 +161,30 @@ API keys are stored **unencrypted** in local IndexedDB:
 
 ### Prerequisites
 
-- Node.js 26+
-- [Rust](https://www.rust-lang.org/tools/install) (for Tauri desktop builds)
+- macOS 14 or later
+- Xcode 16 or later
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 
 ### Quick start
 
 ```bash
-npm install
-npm run dev
+xcodegen generate
+open Roshi.xcodeproj
 ```
 
-Then open <http://localhost:5173>.
-
-The dev server includes a CORS proxy at `/api/proxy`. Production web builds do not, so providers that block browser requests will fail there. Use the Tauri desktop app for full provider compatibility.
+Run the **Roshi** scheme.
 
 ### Commands
 
 ```bash
-npm run build        # Production build
-npm run test         # Unit and integration tests
-npm run test:e2e     # Playwright end-to-end tests
-npm run lint         # ESLint
-npm run typecheck    # TypeScript
-npm run format       # Prettier
-npm run tauri:dev    # Desktop app in development
-npm run tauri:build  # Desktop release build
+swift format lint --strict --recursive App RoshiKit/Sources RoshiKit/Tests RoshiKit/Package.swift
+cd RoshiKit && swift test
+xcodebuild -project Roshi.xcodeproj -scheme Roshi -configuration Release CODE_SIGNING_ALLOWED=NO build
 ```
 
 ### Tech stack
 
-React 19 · TypeScript · Vite 7 · Tailwind CSS v4 · shadcn/ui v4 · Zustand · Dexie.js · Tauri 2 · Vitest · Playwright
+Swift 6 · SwiftUI · RoshiKit · URLSession
 
 See [AGENTS.md](./AGENTS.md) for architecture, conventions, and contributor documentation.
 
