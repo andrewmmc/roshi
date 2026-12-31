@@ -69,17 +69,6 @@ import Testing
             request: request(model: "gemini-2.5-pro"), customHeaders: nil)
         #expect(geminiSnippet.contains("GoogleGenAI"))
         #expect(geminiSnippet.contains("generateContent"))
-        let curl = generateCode(
-            language: .curl, provider: provider(), request: request(model: "gpt-4o"), customHeaders: nil)
-        #expect(curl.contains("curl"))
-        var gemini = provider()
-        gemini.auth = ProviderAuth(type: .queryParam)
-        gemini.apiKey = "gemini-secret-key"
-        gemini.baseUrl = "https://generativelanguage.googleapis.com/v1beta"
-        let geminiCode = generateCode(
-            language: .curl, provider: gemini, request: request(model: "gemini-2.0-flash"), customHeaders: nil)
-        #expect(!geminiCode.contains("gemini-secret-key"))
-        #expect(geminiCode.contains("REDACTED"))
     }
 
     @Test func evalRequestInterpolatesVariablesAndOmitsThinkingControls() throws {

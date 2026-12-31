@@ -8,6 +8,14 @@ Single source of truth for AI coding assistants.
 
 Non-visual logic lives in the `RoshiKit` Swift package. The app target is `App/Roshi`, generated from `project.yml` into the committed `Roshi.xcodeproj`.
 
+| Folder in `App/Roshi` | Contents |
+| --- | --- |
+| `App` | Entry point, menu commands, global keys |
+| `Model` | `AppModel` and its extensions by area, view state |
+| `DesignSystem` | Color and text tokens, and every shared control |
+| `Workspace`, `Sidebar`, `Composer`, `Response`, `Eval`, `Settings`, `Palette`, `Dialogs` | One folder per part of the window |
+| `Resources` | Assets, the Lucide icons, and their license |
+
 ## Commands
 
 | Action | Command |
@@ -36,9 +44,14 @@ Provider adapters and model-family routing are shared by the live client and cod
 - Swift 6, 4-space indent, 120-column lines (`.swift-format`).
 - Named types in RoshiKit are public. App views stay in `App/Roshi`.
 - User-facing strings use `L10n.string` and the catalog in `RoshiKit/Sources/RoshiKit/Resources/Localizable.xcstrings` (English and Traditional Chinese).
+- Views take colors from `Palette`, text from `TextStyle`, and controls from `DesignSystem`. `TextStyle` holds the size and line height of the original web styles, so stacked text keeps the same spacing.
+- `LineText` draws a one-line label at its exact width. Use it in rows of tabs, chips, or buttons, where SwiftUI's rounding adds up.
+- Use `BareButtonStyle` for a custom button that can be disabled. `.plain` dims its label a second time.
 - After changing `project.yml` or files under `App/Roshi`, run `xcodegen generate` and commit `Roshi.xcodeproj`.
 
 ## Notes for agents
+
+In a Debug build, set `ROSHI_LIBRARY_DIR` to a folder of JSON files to run the app with test data. It then leaves the real library and the Keychain alone. A sandboxed build can only read a folder inside its container.
 
 Validate with `swift format lint --strict`, `cd RoshiKit && swift test`, and a Release `xcodebuild` with `CODE_SIGNING_ALLOWED=NO`.
 

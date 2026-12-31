@@ -264,5 +264,6 @@ public func formatCostUsd(_ cost: Double?) -> String {
     if abs >= 1 { return String(format: "$%.2f", cost) }
     if abs >= 0.01 { return String(format: "$%.3f", cost) }
     if abs >= 0.0001 { return String(format: "$%.5f", cost) }
-    return String(format: "$%.2e", cost)
+    // C pads the exponent to two digits.
+    return String(format: "$%.2e", cost).replacingOccurrences(of: "e-0", with: "e-")
 }
