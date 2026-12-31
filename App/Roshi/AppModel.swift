@@ -66,6 +66,8 @@ final class AppModel {
     var historyFiltersOpen = false
     var evalCompareIds: [String] = []
     var draftStatus: DraftPersistenceStatus = .idle
+    /// Keyboard tab moves keep focus on the tab strip instead of the composer.
+    var preserveTabKeyboardFocus = false
 
     private var sendTask: Task<Void, Never>?
     private var evalTask: Task<Void, Never>?
