@@ -799,7 +799,6 @@ final class AppModel {
             try secrets.removeAll()
             try await database.deleteEverything()
             theme.setTheme(.light)
-            language.setLanguage(AppLanguage.detect())
             providers = ProviderStore(database: database, secrets: secrets)
             history = HistoryStore(database: database)
             collections = CollectionStore(database: database)
@@ -837,11 +836,19 @@ final class AppModel {
     func importProviders() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url),
-            let json = try? JSONValue.parse(data: data)
-        else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let json: JSONValue
+        do {
+            json = try JSONValue.parse(data: Data(contentsOf: url))
+        } catch {
+            let detail = (error as? JSONParseError)?.description ?? error.localizedDescription
+            toasts.show(L10n.string("common.importFailed", ["detail": detail]))
+            return
+        }
         let items = json["data"]?.arrayValue ?? json.arrayValue ?? []
         Task {
+            var imported = 0
+            var failure: String?
             for item in items {
                 guard let encoded = try? JSONEncoder().encode(item),
                     var provider = try? RoshiJSON.decode(ProviderConfig.self, from: encoded)
@@ -849,10 +856,24 @@ final class AppModel {
                 provider.id = makeID()
                 provider.isBuiltIn = false
                 if provider.apiKey == redactedValue { provider.apiKey = "" }
-                _ = try? await providers.addProvider(provider)
+                do {
+                    _ = try await providers.addProvider(provider)
+                    imported += 1
+                } catch {
+                    failure =
+                        error.localizedDescription == "MAX_CUSTOM_PROVIDERS"
+                        ? L10n.string("providers.customLimit", ["count": String(maxCustomProviders)])
+                        : error.localizedDescription
+                    break
+                }
             }
-            toasts.show(L10n.string("common.import"))
-
+            if let failure {
+                toasts.show(failure)
+            } else if imported == 0 {
+                toasts.show(L10n.string("common.importFailed", ["detail": L10n.string("common.unknown")]))
+            } else {
+                toasts.show(L10n.string("common.import"))
+            }
         }
     }
 
@@ -964,9 +985,13 @@ final class AppModel {
                     config: judgeConfig, providers: providers, request: prepared, runners: runners, results: results)
                 evalJudging = false
             }
-            pendingEvalRecord = EvalRunRecord(
+            let finished = EvalRunRecord(
                 request: prepared, runners: runners, results: results, judgeConfig: judgeConfig,
                 judgeResult: judgeResult)
+            pendingEvalRecord =
+                (try? redactedEvalRunRecord(
+                    finished, providers: providers,
+                    secrets: executionRedactionSecrets(environments.selectedEnvironment))) ?? finished
             lastSavedEvalId = nil
             evalRunning = false
             evalJudging = false
@@ -1023,6 +1048,9 @@ final class AppModel {
         record.name = name.isEmpty ? nil : name
         record.collectionId = evalSaveCollectionId
         do {
+            record = try redactedEvalRunRecord(
+                record, providers: providers.providers,
+                secrets: executionRedactionSecrets(environments.selectedEnvironment))
             let saved = try await evalRuns.save(record)
             lastSavedEvalId = saved.id
             pendingEvalRecord = saved

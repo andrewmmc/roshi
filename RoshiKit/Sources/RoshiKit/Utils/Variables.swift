@@ -77,6 +77,18 @@ public func collectComposerVariableReferences(
     return unique(references)
 }
 
+/// Secret environment values that an eval run interpolated, so a saved run can redact them.
+public func executionRedactionSecrets(_ environment: Environment?) -> [String] {
+    var seen = Set<String>()
+    var secrets: [String] = []
+    for variable in environment?.variables ?? [] {
+        guard !variable.value.isEmpty, isSecretVariableKey(variable.key), seen.insert(variable.value).inserted
+        else { continue }
+        secrets.append(variable.value)
+    }
+    return secrets
+}
+
 public func environmentToVariableMap(_ environment: Environment?) -> [String: String] {
     var variables: [String: String] = [:]
     for variable in environment?.variables ?? [] {

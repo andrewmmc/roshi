@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Creating or renaming a folder or saved request now keeps the name entered in the dialog
 - Switching request tabs restores the saved provider, model, and environment, and leaves a deleted or cleared choice empty instead of selecting another model
 - Proxy URLs keep embedded credentials, HTTPS proxies without a port use 443, and saving a custom provider keeps each model's stored limits, capabilities, and pricing
+- Sending drops a message that interpolates to blank, history keeps the substituted custom headers and the combined provider error, saved eval runs redact secrets, and Reset Application keeps the chosen language
+- Provider import reports an unreadable file or the custom-provider limit instead of a success message
 - Gemini 3 requests now send the selected thinking level even when the Thinking checkbox is off, and Gemini 3 Pro only offers its supported `low`/`high` levels
 - GPT-5 verbosity and reasoning mode are sent on the Responses API; Chat Completions omits those Responses-only parameters
 - Responses-only OpenAI models (o1-pro, o3-pro, deep research, codex-mini, computer-use) are routed to `/responses` instead of failing on Chat Completions

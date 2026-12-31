@@ -1021,6 +1021,23 @@
         }
       }
     },
+    "common.importFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import providers: {detail}"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法匯入供應商：{detail}"
+          }
+        }
+      }
+    },
     "common.hidePassword": {
       "extractionState": "manual",
       "localizations": {
