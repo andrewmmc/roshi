@@ -32,7 +32,7 @@ struct RoshiApp: App {
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(
                     model.ui.mainView == .eval
-                        ? model.evalRunning || model.evalRunners.isEmpty
+                        ? model.evalRunning || model.evalJudging || model.evalRunners.isEmpty
                         : model.response.isLoading || model.sendDisabledReason != nil)
                 Button(
                     L10n.string(model.ui.mainView == .eval ? "eval.stopAll" : "request.stop")

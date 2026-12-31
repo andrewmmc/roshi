@@ -100,7 +100,11 @@ struct ResponseView: View {
             duration.map { L10n.string("response.latencyValue", ["duration": String(Int($0))]) },
             model.response.ttftMs.map { "\(L10n.string("eval.metricTtft")) \($0) ms" },
             throughput.map { String(format: "%.1f tok/s", $0) },
-            usage.map { "\($0.promptTokens) + \($0.completionTokens) = \($0.totalTokens)" },
+            usage.map {
+                L10n.string(
+                    $0.totalTokens == 1 ? "response.tokensSingular" : "response.tokens",
+                    ["count": formatCount($0.totalTokens)])
+            },
             estimateCostUsd(
                 pricing: pricing, promptTokens: usage?.promptTokens, completionTokens: usage?.completionTokens
             ).map { formatCostUsd($0) },

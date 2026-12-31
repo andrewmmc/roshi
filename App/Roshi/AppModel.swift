@@ -130,7 +130,7 @@ final class AppModel {
 
     func cancelActiveWork() {
         guard !modalPresented else { return }
-        if evalRunning {
+        if evalRunning || evalJudging {
             cancelEval()
         } else if response.isLoading {
             cancelSend()
@@ -184,7 +184,7 @@ final class AppModel {
     }
 
     func requestNewRequest() {
-        if response.isLoading || evalRunning {
+        if response.isLoading || evalRunning || evalJudging {
             toasts.show(L10n.string("navigation.cmdTaskBusy"))
             return
         }
@@ -408,7 +408,7 @@ final class AppModel {
 
     func insertSamplePrompt() {
         let sample = L10n.string("onboarding.samplePrompt")
-        let target = workspaceComposer
+        let target = composer
         if let index = target.messages.firstIndex(where: { $0.role == .user }) {
             var message = target.messages[index]
             message.content = sample
@@ -484,7 +484,7 @@ final class AppModel {
     }
 
     func loadEvalRun(_ record: EvalRunRecord) {
-        guard !evalRunning else {
+        guard !evalRunning, !evalJudging else {
             toasts.show(L10n.string("eval.stopActiveEvalToast"))
             return
         }
@@ -879,7 +879,7 @@ final class AppModel {
     }
 
     func runEval() {
-        guard !evalRunning else { return }
+        guard !evalRunning, !evalJudging else { return }
         evalError = nil
         if evalRunners.isEmpty {
             evalError = L10n.string("eval.noRunnersError")
@@ -902,7 +902,7 @@ final class AppModel {
         case .missingVariables(let names):
             let notice = missingEnvironmentVariablesNotice(
                 names: names, hasEnvironment: environments.selectedEnvironment != nil)
-            evalError = "\(notice.message) \(notice.detail)"
+            evalError = notice.message
             return
         case .noMessages:
             evalError = L10n.string("eval.noMessagesError")
@@ -922,6 +922,7 @@ final class AppModel {
                 Task { @MainActor in self.evalResults[result.runnerId] = result }
             }
             for result in results { evalResults[result.runnerId] = result }
+            evalRunning = false
             if judgeConfig.enabled {
                 evalJudging = true
                 judgeResult = await engine.judge(
@@ -1092,11 +1093,13 @@ final class AppModel {
                 toasts.show(L10n.string("collections.requestRenamed"))
             case .newEvalFolder:
                 _ = try await evalRuns.addCollection(name: nameDraft)
+                toasts.show(L10n.string("eval.folderCreatedToast"))
             case .renameEvalFolder(let id):
                 try await evalRuns.renameCollection(id, name: nameDraft)
+                toasts.show(L10n.string("eval.folderRenamedToast"))
             case .renameEvalRun(let id):
                 try await evalRuns.rename(id, name: nameDraft)
-                toasts.show(L10n.string("eval.savedToast"))
+                toasts.show(L10n.string("eval.runRenamedToast"))
             }
             namePrompt = nil
         } catch {

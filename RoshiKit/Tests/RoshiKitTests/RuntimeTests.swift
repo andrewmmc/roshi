@@ -51,9 +51,24 @@ import Testing
     @Test func codegenUsesAdapterBody() {
         let code = generateCode(
             language: .python, provider: provider(), request: request(model: "gpt-4o"), customHeaders: nil)
+        #expect(code.contains("from openai import OpenAI"))
         #expect(code.contains("gpt-4o"))
-        #expect(code.contains("API_KEY"))
+        #expect(code.contains("chat.completions.create"))
         #expect(!code.contains("Bearer sk"))
+        let responses = generateCode(
+            language: .node, provider: provider(), request: request(model: "gpt-5", stream: true), customHeaders: nil)
+        #expect(responses.contains("client.responses.create"))
+        #expect(responses.contains("response.output_text.delta"))
+        let anthropic = generateCode(
+            language: .python, provider: provider(type: .anthropic, proto: .anthropicMessages),
+            request: request(model: "claude-sonnet-4-6"), customHeaders: nil)
+        #expect(anthropic.contains("import anthropic"))
+        #expect(anthropic.contains("max_tokens="))
+        let geminiSnippet = generateCode(
+            language: .node, provider: provider(type: .googleGemini, proto: .geminiGenerateContent),
+            request: request(model: "gemini-2.5-pro"), customHeaders: nil)
+        #expect(geminiSnippet.contains("GoogleGenAI"))
+        #expect(geminiSnippet.contains("generateContent"))
         let curl = generateCode(
             language: .curl, provider: provider(), request: request(model: "gpt-4o"), customHeaders: nil)
         #expect(curl.contains("curl"))
@@ -151,8 +166,8 @@ import Testing
 
         let reloaded = TabStore(database: database)
         try await reloaded.load(selection: RequestSelection())
-        let saved = reloaded.tabs.first { $0.response.response?.content == "hello" }
-        #expect(saved?.response.statusCode == 200)
+        #expect(reloaded.tabs.allSatisfy { $0.response == .empty })
+        #expect(reloaded.tabs.contains { $0.label == "gpt" })
 
         let legacy = """
             {"id":"tab-1","label":"Draft","composer":\(String(decoding: try JSONEncoder().encode(ComposerSnapshot.initial()), as: UTF8.self)),"selection":{}}

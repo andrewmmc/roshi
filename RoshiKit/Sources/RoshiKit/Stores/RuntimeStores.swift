@@ -383,7 +383,11 @@ public final class TabStore {
         if let stored = try await database.setting(requestSessionKey, as: PersistedRequestSession.self),
             stored.version == 1, !stored.tabs.isEmpty
         {
-            tabs = Array(stored.tabs.prefix(maxRequestTabs))
+            tabs = Array(stored.tabs.prefix(maxRequestTabs)).map { tab in
+                var cleared = tab
+                cleared.response = .empty
+                return cleared
+            }
             activeTabId = tabs.contains(where: { $0.id == stored.activeTabId }) ? stored.activeTabId : tabs[0].id
         } else {
             let tab = RequestTab(

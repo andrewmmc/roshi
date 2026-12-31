@@ -47,10 +47,10 @@ struct ComposerView: View {
             .frame(minHeight: 180)
 
             HStack {
-                Toggle(L10n.string("request.stream"), isOn: $composer.snapshot.stream)
-                    .disabled(composerLocked || (!evalMode && model.providers.selectedCapabilities?.streaming == false))
+                Toggle(L10n.string("request.stream"), isOn: streamBinding)
+                    .disabled(composerLocked || !supportsStreaming)
                     .help(
-                        !evalMode && model.providers.selectedCapabilities?.streaming == false
+                        !supportsStreaming
                             ? L10n.string("request.streamUnsupported") : L10n.string("request.paramInfoStream"))
                 if tokenEstimate > 0 {
                     Text(L10n.string("request.tokenEstimate", ["count": String(tokenEstimate)]))
@@ -60,12 +60,12 @@ struct ComposerView: View {
                 }
                 Spacer()
                 if model.ui.mainView == .eval {
-                    if model.evalRunning {
+                    if model.evalRunning || model.evalJudging {
                         Button(L10n.string("eval.stopAll")) { model.cancelEval() }
                     }
                     Button(L10n.string("eval.runEval")) { model.runEval() }
                         .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(model.evalRunning || model.evalRunners.isEmpty)
+                        .disabled(model.evalRunning || model.evalJudging || model.evalRunners.isEmpty)
                 } else {
                     if model.response.isLoading {
                         Button(L10n.string("request.stop")) { model.cancelSend() }
@@ -232,6 +232,16 @@ struct ComposerView: View {
         model.ui.mainView == .eval && composer === model.evalComposer
     }
 
+    private var supportsStreaming: Bool {
+        evalMode || model.providers.selectedCapabilities?.streaming != false
+    }
+
+    private var streamBinding: Binding<Bool> {
+        Binding(
+            get: { composer.snapshot.stream && supportsStreaming },
+            set: { composer.snapshot.stream = $0 })
+    }
+
     private var tokenEstimate: Int {
         estimateTokenCount(messages: composer.messages, systemPrompt: composer.snapshot.systemPrompt)
     }
@@ -316,6 +326,9 @@ struct ComposerView: View {
                     .frame(width: 80)
                     .disabled(!maxTokensEditable || !composer.snapshot.paramEnabled.maxTokens)
                     .help(L10n.string("request.paramInfoMaxTokens"))
+                    .onChange(of: composer.snapshot.maxTokens) { _, value in
+                        if evalMode && value < 1 { composer.snapshot.maxTokens = 1 }
+                    }
                 if let output = capabilities?.tokenLimits?.output {
                     Text(L10n.string("request.modelLimit", ["count": String(output)]))
                         .font(.caption)
