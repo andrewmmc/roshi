@@ -28,6 +28,32 @@ func mockSession() -> URLSession {
     return URLSession(configuration: config)
 }
 
+final class SilentURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
+}
+
+final class SlowBodyURLProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        Thread.sleep(forTimeInterval: 1.2)
+        let body =
+            #"{"id":"c1","model":"gpt-4o","choices":[{"message":{"content":"late"},"finish_reason":"stop"}]}"#
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 final class StallingURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -84,6 +110,36 @@ final class StallingURLProtocol: URLProtocol, @unchecked Sendable {
             SendRequestOptions(provider: provider(), request: request(model: "gpt-4o", stream: true)))
         #expect(result.response.content == "hello")
         #expect(result.response.finishReason == "stop")
+    }
+
+    @Test func silentRequestsHitTheWallClockTimeout() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SilentURLProtocol.self]
+        let client = LLMClient(session: URLSession(configuration: config))
+        for stream in [false, true] {
+            do {
+                _ = try await client.send(
+                    SendRequestOptions(
+                        provider: provider(), request: request(model: "gpt-4o", stream: stream), timeout: 0.3,
+                        streamIdleTimeout: 5))
+                Issue.record("expected the silent request to time out")
+            } catch {
+                #expect(classifiedTransportError(error)?.message == L10n.string("request.timedOut"))
+            }
+        }
+    }
+
+    @Test func slowNonStreamingBodyHitsTheWallClockTimeout() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SlowBodyURLProtocol.self]
+        let client = LLMClient(session: URLSession(configuration: config))
+        do {
+            _ = try await client.send(
+                SendRequestOptions(provider: provider(), request: request(model: "gpt-4o"), timeout: 0.4))
+            Issue.record("expected the slow response body to time out")
+        } catch {
+            #expect(classifiedTransportError(error)?.message == L10n.string("request.timedOut"))
+        }
     }
 
     @Test func stalledStreamTimesOutWithoutFurtherBytes() async {
