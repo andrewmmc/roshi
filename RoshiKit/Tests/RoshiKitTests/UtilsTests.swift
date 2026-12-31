@@ -124,6 +124,24 @@ import Testing
         #expect(models[1].displayName == "Mistral")
     }
 
+    @Test func customProviderSaveKeepsStoredModelMetadata() {
+        let existing = ProviderModel(
+            id: "local", name: "Local", displayName: "Local", maxTokens: 2048, supportsStreaming: false,
+            source: .modelsDev, capabilities: nil, lastSyncedAt: 42,
+            pricing: ModelPricing(inputPerMTokens: 1, outputPerMTokens: 2))
+        let saved = preservedCustomModels(
+            drafts: [(" local ", "Renamed"), ("new-model", ""), ("local", "Duplicate")], existing: [existing])
+        #expect(saved.map(\.id) == ["local", "new-model"])
+        #expect(saved[0].displayName == "Renamed")
+        #expect(saved[0].maxTokens == 2048)
+        #expect(saved[0].supportsStreaming == false)
+        #expect(saved[0].source == .modelsDev)
+        #expect(saved[0].lastSyncedAt == 42)
+        #expect(saved[0].pricing?.outputPerMTokens == 2)
+        #expect(saved[1].source == .manual)
+        #expect(saved[1].displayName == "new-model")
+    }
+
     @Test func curlAndMime() {
         let curl = buildCurlCommand(url: "https://x", headers: ["A": "b"], body: ["k": "v"])
         #expect(curl?.contains("curl -X POST 'https://x'") == true)
