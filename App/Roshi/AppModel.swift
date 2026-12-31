@@ -143,6 +143,7 @@ final class AppModel {
 
     func bootstrap() async {
         defer { workspaceReady = true }
+        await importLegacyLibrary()
         await loadStore("common.resourceProxy") { try await self.proxy.load() }
         catalog = makeCatalogStore()
         await loadStore("common.resourceProviders") { try await self.providers.load() }
@@ -165,6 +166,22 @@ final class AppModel {
             restoreSelection(tab.selection)
         }
         await catalog.load()
+    }
+
+    private func importLegacyLibrary() async {
+        do {
+            guard
+                let imported = try await LegacyWebImport.importIfNeeded(
+                    database: database, secrets: secrets)
+            else { return }
+            theme.adoptImportedPreference(imported.theme)
+            language.adoptImportedLanguage(imported.language)
+            if imported.importedRecords > 0 {
+                toasts.show(L10n.string("common.importedLegacyData"), duration: 6)
+            }
+        } catch {
+            reportLoadFailure("common.resourceLibrary", error)
+        }
     }
 
     private func loadStore(_ resourceKey: String, _ load: () async throws -> Void) async {
