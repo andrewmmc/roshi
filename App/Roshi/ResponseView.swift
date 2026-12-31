@@ -63,8 +63,14 @@ struct ResponseView: View {
                         .lineLimit(8)
                 }
             }
-            ForEach(model.response.compatibilityWarnings, id: \.self) { warning in
-                Text(warning).font(.caption).foregroundStyle(.orange)
+            if !model.response.compatibilityWarnings.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.string("response.warnings")).font(.caption.weight(.semibold))
+                    ForEach(model.response.compatibilityWarnings, id: \.self) { warning in
+                        Text(warning).font(.caption)
+                    }
+                }
+                .foregroundStyle(.orange)
             }
 
             switch model.responseTab {
@@ -311,6 +317,57 @@ struct ResponseView: View {
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+        case .quote:
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1).fill(.secondary).frame(width: 3)
+                inlineMarkdown(block.text).textSelection(.enabled)
+            }
+        case .rule:
+            Divider()
+        case .table:
+            markdownTable(block.text)
+        case .image(let url):
+            markdownImage(alt: block.text, url: url)
+        }
+    }
+
+    private func markdownTable(_ text: String) -> some View {
+        let rows = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).filter {
+            !isMarkdownTableSeparator($0)
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(markdownTableCells(row).enumerated()), id: \.offset) { _, cell in
+                        inlineMarkdown(cell)
+                            .font(index == 0 ? .body.weight(.semibold) : .body)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    private func markdownImage(alt: String, url: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let imageURL = URL(string: url), imageURL.scheme == "https" || imageURL.scheme == "http" {
+                AsyncImage(url: imageURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit().frame(maxHeight: 240)
+                    case .failure:
+                        Text(alt.isEmpty ? url : alt).foregroundStyle(.secondary)
+                    case .empty:
+                        ProgressView()
+                    @unknown default:
+                        EmptyView()
+                    }
+                }
+            }
+            if !alt.isEmpty {
+                Text(alt).font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -429,6 +486,13 @@ struct ResponseView: View {
                     }
                     if shownHeaders.isEmpty {
                         Text(L10n.string("response.noHeaders")).foregroundStyle(.secondary)
+                    } else {
+                        HStack {
+                            Text(L10n.string("common.name")).frame(minWidth: 120, alignment: .leading)
+                            Text(L10n.string("common.value"))
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
                     }
                     ForEach(shownHeaders, id: \.key) { entry in
                         headerRow(entry)
@@ -440,7 +504,12 @@ struct ResponseView: View {
 
     private func headerRow(_ entry: HistoryHeaderEntry) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("\(entry.key): \(entry.value)")
+            Text(entry.key)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 120, alignment: .leading)
+                .textSelection(.enabled)
+            Text(entry.value)
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
             Spacer(minLength: 0)
@@ -536,4 +605,19 @@ struct ResponseView: View {
             }
         }
     }
+}
+
+private func markdownTableCells(_ row: String) -> [String] {
+    var cells = row.split(separator: "|", omittingEmptySubsequences: false).map {
+        $0.trimmingCharacters(in: .whitespaces)
+    }
+    if cells.first == "" { cells.removeFirst() }
+    if cells.last == "" { cells.removeLast() }
+    return cells
+}
+
+private func isMarkdownTableSeparator(_ line: String) -> Bool {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard trimmed.contains("-"), trimmed.contains("|") else { return false }
+    return trimmed.allSatisfy { $0 == "|" || $0 == "-" || $0 == ":" || $0 == " " }
 }

@@ -37,4 +37,29 @@ import Testing
         #expect(blocks.first == MarkdownBlock(kind: .paragraph, text: "Before"))
         #expect(blocks.last == MarkdownBlock(kind: .code, text: "line\n"))
     }
+
+    @Test func keepsQuotesRulesTablesAndImagesOutOfParagraphs() {
+        let blocks = markdownBlocks(
+            """
+            > quoted
+            > again
+
+            ---
+
+            | Name | Value |
+            | --- | --- |
+            | a | b |
+
+            ![diagram](https://example.com/a.png)
+            """)
+        #expect(
+            blocks == [
+                MarkdownBlock(kind: .quote, text: "quoted\nagain"),
+                MarkdownBlock(kind: .rule, text: ""),
+                MarkdownBlock(
+                    kind: .table,
+                    text: "| Name | Value |\n| --- | --- |\n| a | b |"),
+                MarkdownBlock(kind: .image(url: "https://example.com/a.png"), text: "diagram"),
+            ])
+    }
 }

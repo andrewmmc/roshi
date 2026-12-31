@@ -121,11 +121,17 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Picker("", selection: $model.ui.mainView) {
                     Text(L10n.string("navigation.request")).tag(MainView.request)
+                        .help(L10n.string("navigation.requestViewDescription"))
                     Text(L10n.string("navigation.eval")).tag(MainView.eval)
+                        .help(L10n.string("navigation.evalViewDescription"))
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 136)
+                .help(
+                    model.ui.mainView == .eval
+                        ? L10n.string("navigation.evalViewDescription")
+                        : L10n.string("navigation.requestViewDescription"))
 
                 if model.ui.mainView != .eval, model.tabs.tabs.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) {
