@@ -26,6 +26,11 @@ public let defaultJudgeRubric = """
     }
     """
 
+/// Web eval rounds time to first token to a whole millisecond.
+public func roundedEvalTTFT(_ elapsedSeconds: TimeInterval) -> Double {
+    max(0, (elapsedSeconds * 1000).rounded())
+}
+
 public func tokensPerSecond(completionTokens: Int?, durationMs: Double?, ttftMs: Double?) -> Double? {
     guard let completionTokens, completionTokens > 0, let durationMs, durationMs > 0 else { return nil }
     let generationMs: Double
@@ -113,7 +118,7 @@ public struct EvalRunnerEngine: Sendable {
                     provider: provider, request: normalized, customHeaders: headersToRecord(request.customHeaders))
             ) { chunk in
                 if ttft.value == nil, !chunk.content.isEmpty {
-                    ttft.value = Date().timeIntervalSince(started) * 1000
+                    ttft.value = roundedEvalTTFT(Date().timeIntervalSince(started))
                 }
                 streamed.value += chunk.content
                 var partial = EvalRunResult(runnerId: runner.id, status: .streaming, content: streamed.value)

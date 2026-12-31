@@ -325,6 +325,16 @@ public final class ModelCatalogStore {
     }
 
     public func models(forProvider name: String) -> [ProviderModel] { models[name] ?? [] }
+
+    /// Keep an already loaded catalog when the network session is replaced.
+    public func adopt(
+        models: [String: [ProviderModel]], status: CatalogStatus, error: String?, lastLoadedAt: Date?
+    ) {
+        self.models = models
+        self.status = status
+        self.error = error
+        self.lastLoadedAt = lastLoadedAt
+    }
 }
 
 @MainActor @Observable

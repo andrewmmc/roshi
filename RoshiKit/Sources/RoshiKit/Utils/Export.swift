@@ -213,6 +213,12 @@ public func evalRunJSONExportFile(_ record: EvalRunRecord, providers: [ProviderC
         filename: "roshi-eval-\(exportDateTag(record.createdAt))\(suffix).json", contents: prettyJSON(envelope))
 }
 
+/// Match JavaScript `String(number)`: whole values have no trailing `.0`.
+func csvNumber(_ value: Double) -> String {
+    if value.isFinite, value.rounded() == value, let whole = Int(exactly: value) { return String(whole) }
+    return String(value)
+}
+
 func csvCell(_ value: String) -> String {
     var text = value
     if text.isEmpty { return "" }
@@ -233,7 +239,7 @@ public func buildEvalRunCsv(_ record: EvalRunRecord, providers: [ProviderConfig]
         "thumbs", "judge_helpfulness", "judge_accuracy", "judge_clarity", "judge_overall", "judge_winner", "warning",
         "error",
     ]
-    func num(_ value: Double?) -> String { value.map { String($0) } ?? "" }
+    func num(_ value: Double?) -> String { value.map(csvNumber) ?? "" }
     func int(_ value: Int?) -> String { value.map(String.init) ?? "" }
     let rows = redacted.results.map { result -> [String] in
         let runner = redacted.runners.first { $0.id == result.runnerId }
@@ -256,10 +262,10 @@ public func buildEvalRunCsv(_ record: EvalRunRecord, providers: [ProviderConfig]
             int(result.metrics.statusCode),
             int(result.rating),
             result.thumbs?.rawValue ?? "",
-            score.map { String($0.helpfulness) } ?? "",
-            score.map { String($0.accuracy) } ?? "",
-            score.map { String($0.clarity) } ?? "",
-            score.map { String($0.overall) } ?? "",
+            score.map { csvNumber($0.helpfulness) } ?? "",
+            score.map { csvNumber($0.accuracy) } ?? "",
+            score.map { csvNumber($0.clarity) } ?? "",
+            score.map { csvNumber($0.overall) } ?? "",
             isWinner ? "true" : "",
             result.warning ?? "",
             result.error ?? "",
