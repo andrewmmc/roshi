@@ -3,20 +3,26 @@ import SwiftUI
 
 struct ComposerView: View {
     @Bindable var model: AppModel
+    @Bindable var composer: ComposerStore
+
+    init(model: AppModel, composer: ComposerStore? = nil) {
+        self.model = model
+        self.composer = composer ?? model.composer
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L10n.string("request.systemPrompt"), text: $model.composer.snapshot.systemPrompt, axis: .vertical)
+            TextField(L10n.string("request.systemPrompt"), text: $composer.snapshot.systemPrompt, axis: .vertical)
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(model.composer.messages.enumerated()), id: \.offset) { index, message in
+                    ForEach(Array(composer.messages.enumerated()), id: \.offset) { index, message in
                         messageEditor(index: index, message: message)
                     }
                     Button(L10n.string("request.addMessage")) {
-                        model.composer.addMessage(NormalizedMessage(role: .user, content: ""))
+                        composer.addMessage(NormalizedMessage(role: .user, content: ""))
                     }
                     parameters
                     compatibilitySummary
@@ -26,7 +32,7 @@ struct ComposerView: View {
             .frame(minHeight: 180)
 
             HStack {
-                Toggle(L10n.string("request.stream"), isOn: $model.composer.snapshot.stream)
+                Toggle(L10n.string("request.stream"), isOn: $composer.snapshot.stream)
                     .disabled(model.providers.selectedCapabilities?.streaming == false)
                 Text(
                     L10n.string(
@@ -34,8 +40,8 @@ struct ComposerView: View {
                         [
                             "count": String(
                                 estimateTokenCount(
-                                    messages: model.composer.messages,
-                                    systemPrompt: model.composer.snapshot.systemPrompt
+                                    messages: composer.messages,
+                                    systemPrompt: composer.snapshot.systemPrompt
                                 ))
                         ])
                 )
@@ -47,17 +53,32 @@ struct ComposerView: View {
                         [
                             "count": String(
                                 estimateTokenCount(
-                                    messages: model.composer.messages,
-                                    systemPrompt: model.composer.snapshot.systemPrompt
+                                    messages: composer.messages,
+                                    systemPrompt: composer.snapshot.systemPrompt
                                 ))
                         ]))
                 Spacer()
-                if model.response.isLoading {
-                    Button(L10n.string("common.cancel")) { model.cancelSend() }
+                if model.ui.mainView == .eval {
+                    if model.evalRunning {
+                        Button(L10n.string("common.cancel")) { model.cancelEval() }
+                    }
+                    Button(L10n.string("eval.runEval")) { model.runEval() }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(model.evalRunning || model.evalRunners.isEmpty)
+                } else {
+                    if model.response.isLoading {
+                        Button(L10n.string("common.cancel")) { model.cancelSend() }
+                    }
+                    Button(L10n.string("request.send")) { model.send() }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(model.response.isLoading || model.sendDisabledReason != nil)
+                        .help(model.sendDisabledReason ?? L10n.string("request.send"))
+                    Button(L10n.string("request.compareAcrossModels")) { model.comparePromptAcrossModels() }
+                        .disabled(model.response.isLoading)
+                    if let reason = model.sendDisabledReason, !model.response.isLoading {
+                        Text(reason).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                Button(L10n.string("request.send")) { model.send() }
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(model.response.isLoading)
             }
         }
         .padding(12)
@@ -83,7 +104,7 @@ struct ComposerView: View {
                     message.role == .assistant
                         ? L10n.string("request.assistantAttachmentsOmitted") : L10n.string("request.attachFile"))
                 Button(role: .destructive) {
-                    model.composer.removeMessage(at: index)
+                    composer.removeMessage(at: index)
                 } label: {
                     Image(systemName: "trash")
                 }
@@ -97,7 +118,7 @@ struct ComposerView: View {
                     HStack {
                         Text(attachment.filename).font(.caption)
                         Button(L10n.string("common.delete")) {
-                            model.composer.removeAttachment(messageIndex: index, attachmentId: attachment.id)
+                            composer.removeAttachment(messageIndex: index, attachmentId: attachment.id)
                         }
                     }
                 }
@@ -110,62 +131,62 @@ struct ComposerView: View {
         return VStack(alignment: .leading, spacing: 6) {
             if showsParam(capabilities?.params.temperature, capabilities: capabilities) {
                 paramRow(
-                    "request.temperature", enabled: .temperature, value: $model.composer.snapshot.temperature,
+                    "request.temperature", enabled: .temperature, value: $composer.snapshot.temperature,
                     support: capabilities?.params.temperature)
             }
             if capabilities?.params.maxTokens?.supported != false {
                 HStack {
                     Toggle(L10n.string("request.maxTokens"), isOn: enabledBinding(.maxTokens))
-                    TextField("", value: $model.composer.snapshot.maxTokens, format: .number)
+                    TextField("", value: $composer.snapshot.maxTokens, format: .number)
                         .frame(width: 80)
-                        .disabled(!model.composer.snapshot.paramEnabled.maxTokens)
+                        .disabled(!composer.snapshot.paramEnabled.maxTokens)
                 }
             }
             if showsParam(capabilities?.params.topP, capabilities: capabilities) {
                 paramRow(
-                    "request.topP", enabled: .topP, value: $model.composer.snapshot.topP,
+                    "request.topP", enabled: .topP, value: $composer.snapshot.topP,
                     support: capabilities?.params.topP)
             }
             if showsParam(capabilities?.params.topK, capabilities: capabilities) {
                 HStack {
                     Toggle(L10n.string("request.topK"), isOn: enabledBinding(.topK))
-                    TextField("", value: $model.composer.snapshot.topK, format: .number)
+                    TextField("", value: $composer.snapshot.topK, format: .number)
                         .frame(width: 80)
                         .disabled(
-                            !model.composer.snapshot.paramEnabled.topK || !paramEditable(capabilities?.params.topK))
+                            !composer.snapshot.paramEnabled.topK || !paramEditable(capabilities?.params.topK))
                 }
             }
             if showsParam(capabilities?.params.frequencyPenalty, capabilities: capabilities) {
                 paramRow(
                     "request.frequencyPenalty", enabled: .frequencyPenalty,
-                    value: $model.composer.snapshot.frequencyPenalty, support: capabilities?.params.frequencyPenalty)
+                    value: $composer.snapshot.frequencyPenalty, support: capabilities?.params.frequencyPenalty)
             }
             if showsParam(capabilities?.params.presencePenalty, capabilities: capabilities) {
                 paramRow(
                     "request.presencePenalty", enabled: .presencePenalty,
-                    value: $model.composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty)
+                    value: $composer.snapshot.presencePenalty, support: capabilities?.params.presencePenalty)
             }
             if capabilities == nil || capabilities?.params.thinking != nil {
-                Toggle(L10n.string("request.thinking"), isOn: $model.composer.snapshot.thinkingEnabled)
-                if model.composer.snapshot.thinkingEnabled,
+                Toggle(L10n.string("request.thinking"), isOn: $composer.snapshot.thinkingEnabled)
+                if composer.snapshot.thinkingEnabled,
                     capabilities == nil || capabilities?.params.thinking?.budget != nil
                 {
                     TextField(
-                        L10n.string("request.thinking"), value: $model.composer.snapshot.thinkingBudgetTokens,
+                        L10n.string("request.thinking"), value: $composer.snapshot.thinkingBudgetTokens,
                         format: .number)
                 }
             }
             if let effort = capabilities?.params.effort {
                 levelPicker(
                     effort.wireName.hasSuffix("thinkingLevel") ? "request.thinkingLevel" : "request.effort",
-                    selection: $model.composer.snapshot.effort, support: effort)
+                    selection: $composer.snapshot.effort, support: effort)
             }
             if let reasoning = capabilities?.params.reasoningMode {
                 levelPicker(
-                    "request.reasoningMode", selection: $model.composer.snapshot.reasoningMode, support: reasoning)
+                    "request.reasoningMode", selection: $composer.snapshot.reasoningMode, support: reasoning)
             }
             if let verbosity = capabilities?.params.verbosity {
-                levelPicker("request.verbosity", selection: $model.composer.snapshot.verbosity, support: verbosity)
+                levelPicker("request.verbosity", selection: $composer.snapshot.verbosity, support: verbosity)
             }
         }
         .font(.callout)
@@ -198,14 +219,21 @@ struct ComposerView: View {
     private var headers: some View {
         VStack(alignment: .leading) {
             Text(L10n.string("request.headers")).font(.caption).foregroundStyle(.secondary)
-            ForEach(Array(model.composer.snapshot.customHeaders.enumerated()), id: \.element.id) { index, _ in
+            ForEach(Array(composer.snapshot.customHeaders.enumerated()), id: \.element.id) { index, _ in
                 HStack {
                     TextField(L10n.string("request.customHeaderName"), text: headerKey(index))
                     TextField(L10n.string("request.customHeaderValue"), text: headerValue(index))
+                    Button(role: .destructive) {
+                        composer.snapshot.customHeaders.remove(at: index)
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .help(L10n.string("request.removeHeader"))
+                    .accessibilityLabel(L10n.string("request.removeHeader"))
                 }
             }
             Button(L10n.string("request.addHeader")) {
-                model.composer.snapshot.customHeaders.append(HeaderEntry())
+                composer.snapshot.customHeaders.append(HeaderEntry())
             }
         }
     }
@@ -213,7 +241,7 @@ struct ComposerView: View {
     private func paramRow(
         _ key: String, enabled: OptionalParamKey, value: Binding<Double>, support: ParamSupport?
     ) -> some View {
-        let editable = paramEditable(support) && model.composer.snapshot.paramEnabled[enabled]
+        let editable = paramEditable(support) && composer.snapshot.paramEnabled[enabled]
         return HStack {
             Toggle(L10n.string(key), isOn: enabledBinding(enabled))
                 .disabled(!paramEditable(support))
@@ -245,11 +273,11 @@ struct ComposerView: View {
     private func paramEditable(_ support: ParamSupport?) -> Bool {
         if model.providers.selectedCapabilities == nil { return true }
         let thinking = ThinkingConfig(
-            enabled: model.composer.snapshot.thinkingEnabled,
-            budgetTokens: model.composer.snapshot.thinkingBudgetTokens)
+            enabled: composer.snapshot.thinkingEnabled,
+            budgetTokens: composer.snapshot.thinkingBudgetTokens)
         guard
             case .supported = resolveParamSupport(
-                support, effort: model.composer.snapshot.effort, thinking: thinking)
+                support, effort: composer.snapshot.effort, thinking: thinking)
         else { return false }
         return true
     }
@@ -265,40 +293,40 @@ struct ComposerView: View {
 
     private func enabledBinding(_ key: OptionalParamKey) -> Binding<Bool> {
         Binding(
-            get: { model.composer.snapshot.paramEnabled[key] },
-            set: { model.composer.setParamEnabled(key, $0) })
+            get: { composer.snapshot.paramEnabled[key] },
+            set: { composer.setParamEnabled(key, $0) })
     }
 
     private func roleBinding(_ index: Int) -> Binding<MessageRole> {
         Binding(
-            get: { model.composer.messages[index].role },
+            get: { composer.messages[index].role },
             set: { role in
-                var message = model.composer.messages[index]
+                var message = composer.messages[index]
                 message.role = role
-                model.composer.updateMessage(at: index, message)
+                composer.updateMessage(at: index, message)
             })
     }
 
     private func contentBinding(_ index: Int) -> Binding<String> {
         Binding(
-            get: { model.composer.messages.indices.contains(index) ? model.composer.messages[index].content : "" },
+            get: { composer.messages.indices.contains(index) ? composer.messages[index].content : "" },
             set: { text in
-                guard model.composer.messages.indices.contains(index) else { return }
-                var message = model.composer.messages[index]
+                guard composer.messages.indices.contains(index) else { return }
+                var message = composer.messages[index]
                 message.content = text
-                model.composer.updateMessage(at: index, message)
+                composer.updateMessage(at: index, message)
             })
     }
 
     private func headerKey(_ index: Int) -> Binding<String> {
         Binding(
-            get: { model.composer.snapshot.customHeaders[index].key },
-            set: { model.composer.snapshot.customHeaders[index].key = $0 })
+            get: { composer.snapshot.customHeaders[index].key },
+            set: { composer.snapshot.customHeaders[index].key = $0 })
     }
 
     private func headerValue(_ index: Int) -> Binding<String> {
         Binding(
-            get: { model.composer.snapshot.customHeaders[index].value },
-            set: { model.composer.snapshot.customHeaders[index].value = $0 })
+            get: { composer.snapshot.customHeaders[index].value },
+            set: { composer.snapshot.customHeaders[index].value = $0 })
     }
 }

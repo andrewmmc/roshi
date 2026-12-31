@@ -8,7 +8,7 @@ struct EvalView: View {
 
     var body: some View {
         HSplitView {
-            ComposerView(model: model)
+            ComposerView(model: model, composer: model.evalComposer)
                 .frame(minWidth: 280)
             VStack(alignment: .leading, spacing: 8) {
                 Text(L10n.string("eval.runnersHint"))
@@ -45,6 +45,9 @@ struct EvalView: View {
                             .disabled(model.evalRunners.isEmpty)
                     }
                     Spacer(minLength: 0)
+                }
+                if let evalError = model.evalError {
+                    Text(evalError).font(.caption).foregroundStyle(.red)
                 }
                 List {
                     ForEach(model.evalRunners) { runner in
@@ -96,7 +99,12 @@ struct EvalView: View {
                         if let error = judge.error {
                             Text(error).foregroundStyle(.red)
                         } else if let winner = judge.winnerRunnerId {
-                            Text(L10n.string("eval.winnerLine", ["label": winner]))
+                            Text(
+                                L10n.string(
+                                    "eval.winnerLine",
+                                    [
+                                        "label": model.evalRunners.first { $0.id == winner }?.label ?? winner
+                                    ]))
                         }
                     }
                 }

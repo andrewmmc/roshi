@@ -34,8 +34,9 @@ struct EnvironmentPreviewSheet: View {
 
     var body: some View {
         let preview = buildEnvironmentPreview(
-            messages: model.composer.messages, systemPrompt: model.composer.snapshot.systemPrompt,
-            customHeaders: model.composer.snapshot.customHeaders, environment: model.environments.selectedEnvironment)
+            messages: model.workspaceComposer.messages, systemPrompt: model.workspaceComposer.snapshot.systemPrompt,
+            customHeaders: model.workspaceComposer.snapshot.customHeaders,
+            environment: model.environments.selectedEnvironment)
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.string("environments.previewTitle")).font(.title2)
             Text(

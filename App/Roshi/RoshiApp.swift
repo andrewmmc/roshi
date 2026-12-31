@@ -10,6 +10,7 @@ struct RoshiApp: App {
             ContentView(model: model)
                 .frame(minWidth: 1120, minHeight: 640)
                 .preferredColorScheme(colorScheme)
+                .id(model.language.language)
                 .task { await model.bootstrap() }
         }
         .defaultSize(width: 1280, height: 840)
@@ -18,14 +19,24 @@ struct RoshiApp: App {
             CommandGroup(replacing: .newItem) {
                 Button(L10n.string("navigation.newTab")) { model.addTab() }
                     .keyboardShortcut("t", modifiers: .command)
-                Button(L10n.string("navigation.newRequest")) { model.newRequest() }
-                    .keyboardShortcut("n", modifiers: .command)
+                Button(L10n.string("navigation.newRequest")) { model.requestNewRequest() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
             }
             CommandMenu(L10n.string("navigation.request")) {
-                Button(L10n.string("request.send")) { model.send() }
-                    .keyboardShortcut(.return, modifiers: .command)
-                Button(L10n.string("common.cancel")) { model.cancelSend() }
-                    .keyboardShortcut(".", modifiers: .command)
+                Button(
+                    L10n.string(model.ui.mainView == .eval ? "eval.runEval" : "request.send")
+                ) {
+                    if model.ui.mainView == .eval { model.runEval() } else { model.send() }
+                }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(
+                    model.ui.mainView == .eval
+                        ? model.evalRunning || model.evalRunners.isEmpty
+                        : model.response.isLoading || model.sendDisabledReason != nil)
+                Button(L10n.string("common.cancel")) {
+                    if model.ui.mainView == .eval { model.cancelEval() } else { model.cancelSend() }
+                }
+                .keyboardShortcut(".", modifiers: .command)
                 Button(L10n.string("navigation.cmdDuplicateTab")) { model.duplicateTab() }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
                 Button(L10n.string("navigation.cmdCloseTab")) { model.closeActiveTab() }
@@ -47,6 +58,8 @@ struct RoshiApp: App {
                     .keyboardShortcut("k", modifiers: .command)
                 Button(L10n.string("navigation.cmdToggleTheme")) { model.toggleTheme() }
                     .keyboardShortcut("t", modifiers: .option)
+                Button(L10n.string("settings.title")) { model.ui.setSettingsOpen(true, page: .general) }
+                    .keyboardShortcut(",", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .help) {
                 Button(L10n.string("navigation.keyboardShortcuts")) { model.ui.shortcutsOpen = true }
