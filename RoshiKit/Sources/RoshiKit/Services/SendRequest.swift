@@ -71,6 +71,7 @@ public struct SendSession {
                 }
             }
             response.complete(result)
+            composer.appendAssistantTurn(result.response.content)
             if let warning = result.warning, !response.compatibilityWarnings.contains(warning) {
                 response.compatibilityWarnings.append(warning)
             }
@@ -89,6 +90,9 @@ public struct SendSession {
                 response.statusCode = error.status
                 response.error = L10n.string("response.responseInterrupted")
                 response.errorDetail = error.message
+                if !partial.content.isEmpty {
+                    composer.appendAssistantTurn(partial.content)
+                }
             } else {
                 response.error = L10n.string("request.providerHttpError", ["status": String(error.status)])
                 response.errorDetail = error.message

@@ -130,6 +130,13 @@ func mockSession() -> URLSession {
         #expect((dictionary?[kCFNetworkProxiesExceptionsList as String] as? [String])?.contains("localhost") == true)
         #expect(
             logSafeRequestUrl(provider(auth: .queryParam), "https://x.test?key=sk") == "https://x.test?key=[REDACTED]")
+        #expect(ProxyConfig.isValidProxyURL(""))
+        #expect(ProxyConfig.isValidProxyURL("  "))
+        #expect(ProxyConfig.isValidProxyURL("https://127.0.0.1:8080"))
+        #expect(ProxyConfig.isValidProxyURL("http://proxy.local"))
+        #expect(!ProxyConfig.isValidProxyURL("proxy.local:8443"))
+        #expect(!ProxyConfig.isValidProxyURL("ftp://proxy.local"))
+        #expect(!ProxyConfig.isValidProxyURL("https://"))
     }
 
     @Test @MainActor func catalogLoadSurfacesFetchFailures() async {

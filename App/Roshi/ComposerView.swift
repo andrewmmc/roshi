@@ -1,9 +1,18 @@
 import RoshiKit
 import SwiftUI
 
+private enum PendingMessageAction: Equatable {
+    case clear(Int)
+    case delete(Int)
+}
+
 struct ComposerView: View {
     @Bindable var model: AppModel
     @Bindable var composer: ComposerStore
+    @State private var pendingMessageAction: PendingMessageAction?
+    @State private var confirmMessageAction = false
+    @State private var urlInputIndex: Int?
+    @State private var urlValue = ""
 
     init(model: AppModel, composer: ComposerStore? = nil) {
         self.model = model
@@ -22,7 +31,7 @@ struct ComposerView: View {
                         messageEditor(index: index, message: message)
                     }
                     Button(L10n.string("request.addMessage")) {
-                        composer.addMessage(NormalizedMessage(role: .user, content: ""))
+                        composer.addAlternatingMessage()
                     }
                     parameters
                     compatibilitySummary
@@ -82,6 +91,16 @@ struct ComposerView: View {
             }
         }
         .padding(12)
+        .confirmationDialog(messageActionTitle, isPresented: $confirmMessageAction, titleVisibility: .visible) {
+            Button(messageActionConfirmLabel, role: .destructive) {
+                let pending = pendingMessageAction
+                pendingMessageAction = nil
+                performMessageAction(pending)
+            }
+            Button(L10n.string("common.cancel"), role: .cancel) { pendingMessageAction = nil }
+        } message: {
+            Text(messageActionDescription)
+        }
     }
 
     private func messageEditor(index: Int, message: NormalizedMessage) -> some View {
@@ -103,11 +122,25 @@ struct ComposerView: View {
                 .help(
                     message.role == .assistant
                         ? L10n.string("request.assistantAttachmentsOmitted") : L10n.string("request.attachFile"))
+                Button(L10n.string("request.attachUrl")) {
+                    urlInputIndex = index
+                    urlValue = ""
+                }
+                .disabled(message.role == .assistant)
+                Button(L10n.string("request.clearMessage")) {
+                    pendingMessageAction = .clear(index)
+                    confirmMessageAction = true
+                }
+                .disabled(
+                    message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !message.hasAttachments)
                 Button(role: .destructive) {
-                    composer.removeMessage(at: index)
+                    requestDeleteMessage(index, message)
                 } label: {
                     Image(systemName: "trash")
                 }
+                .disabled(composer.messages.count <= 1)
+                .help(L10n.string("request.deleteMessage"))
+                .accessibilityLabel(L10n.string("request.deleteMessage"))
             }
             TextEditor(text: contentBinding(index))
                 .font(.body)
@@ -123,7 +156,76 @@ struct ComposerView: View {
                     }
                 }
             }
+            if urlInputIndex == index {
+                HStack {
+                    TextField("https://example.com/image.png", text: $urlValue)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { submitURL(index) }
+                    Button(L10n.string("common.add")) { submitURL(index) }
+                        .disabled(urlValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(L10n.string("common.cancel")) {
+                        urlInputIndex = nil
+                        urlValue = ""
+                    }
+                }
+            }
         }
+    }
+
+    private var messageActionTitle: String {
+        switch pendingMessageAction {
+        case .clear: L10n.string("request.clearMessageQuestion")
+        case .delete: L10n.string("request.deleteMessageQuestion")
+        case nil: ""
+        }
+    }
+
+    private var messageActionDescription: String {
+        switch pendingMessageAction {
+        case .clear: L10n.string("request.clearMessageDescription")
+        case .delete: L10n.string("request.deleteMessageDescription")
+        case nil: ""
+        }
+    }
+
+    private var messageActionConfirmLabel: String {
+        switch pendingMessageAction {
+        case .clear: L10n.string("request.clearAction")
+        case .delete, nil: L10n.string("common.delete")
+        }
+    }
+
+    private func requestDeleteMessage(_ index: Int, _ message: NormalizedMessage) {
+        guard composer.messages.count > 1 else { return }
+        let hasContent = !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if hasContent || message.hasAttachments {
+            pendingMessageAction = .delete(index)
+            confirmMessageAction = true
+        } else {
+            composer.removeMessage(at: index)
+        }
+    }
+
+    private func performMessageAction(_ pending: PendingMessageAction?) {
+        switch pending {
+        case .clear(let index):
+            guard composer.messages.indices.contains(index) else { return }
+            var message = composer.messages[index]
+            message.content = ""
+            message.attachments = []
+            composer.updateMessage(at: index, message)
+        case .delete(let index):
+            guard composer.messages.count > 1 else { return }
+            composer.removeMessage(at: index)
+        case nil:
+            break
+        }
+    }
+
+    private func submitURL(_ index: Int) {
+        model.attachURL(urlValue, to: index, composer: composer)
+        urlInputIndex = nil
+        urlValue = ""
     }
 
     private var parameters: some View {
@@ -187,6 +289,24 @@ struct ComposerView: View {
             }
             if let verbosity = capabilities?.params.verbosity {
                 levelPicker("request.verbosity", selection: $composer.snapshot.verbosity, support: verbosity)
+            }
+            if let quirks = capabilities?.quirks, !quirks.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.string("request.modelNotes"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(quirks, id: \.self) { quirk in
+                        Text("· \(L10n.string(quirk))").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button(L10n.string("request.resetToDefaults")) {
+                    composer.resetParameters(
+                        capabilities: model.providers.selectedCapabilities,
+                        resetReasoning: model.ui.mainView != .eval)
+                }
             }
         }
         .font(.callout)
@@ -299,8 +419,9 @@ struct ComposerView: View {
 
     private func roleBinding(_ index: Int) -> Binding<MessageRole> {
         Binding(
-            get: { composer.messages[index].role },
+            get: { composer.messages.indices.contains(index) ? composer.messages[index].role : .user },
             set: { role in
+                guard composer.messages.indices.contains(index) else { return }
                 var message = composer.messages[index]
                 message.role = role
                 composer.updateMessage(at: index, message)
@@ -320,13 +441,25 @@ struct ComposerView: View {
 
     private func headerKey(_ index: Int) -> Binding<String> {
         Binding(
-            get: { composer.snapshot.customHeaders[index].key },
-            set: { composer.snapshot.customHeaders[index].key = $0 })
+            get: {
+                composer.snapshot.customHeaders.indices.contains(index)
+                    ? composer.snapshot.customHeaders[index].key : ""
+            },
+            set: { value in
+                guard composer.snapshot.customHeaders.indices.contains(index) else { return }
+                composer.snapshot.customHeaders[index].key = value
+            })
     }
 
     private func headerValue(_ index: Int) -> Binding<String> {
         Binding(
-            get: { composer.snapshot.customHeaders[index].value },
-            set: { composer.snapshot.customHeaders[index].value = $0 })
+            get: {
+                composer.snapshot.customHeaders.indices.contains(index)
+                    ? composer.snapshot.customHeaders[index].value : ""
+            },
+            set: { value in
+                guard composer.snapshot.customHeaders.indices.contains(index) else { return }
+                composer.snapshot.customHeaders[index].value = value
+            })
     }
 }

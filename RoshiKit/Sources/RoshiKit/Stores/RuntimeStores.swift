@@ -61,6 +61,16 @@ public final class ComposerStore {
         snapshot.messages.append(message)
     }
 
+    public func addAlternatingMessage() {
+        addMessage(NormalizedMessage(role: nextComposerRole(after: snapshot.messages), content: ""))
+    }
+
+    /// Continues a multi-turn chat the same way the web composer does after a reply.
+    public func appendAssistantTurn(_ content: String) {
+        addMessage(NormalizedMessage(role: .assistant, content: content))
+        addMessage(NormalizedMessage(role: .user, content: ""))
+    }
+
     public func updateMessage(at index: Int, _ message: NormalizedMessage) {
         guard snapshot.messages.indices.contains(index) else { return }
         snapshot.messages[index] = message
@@ -88,6 +98,28 @@ public final class ComposerStore {
     }
 
     public func reset() { snapshot = .initial() }
+
+    /// Restores sampling parameters. Request mode also restores thinking and
+    /// reasoning defaults for the selected model. Eval mode keeps those fields,
+    /// matching the web eval composer reset.
+    public func resetParameters(capabilities: ModelCapabilities?, resetReasoning: Bool) {
+        let defaults = ComposerSnapshot.initial()
+        snapshot.temperature = defaults.temperature
+        snapshot.maxTokens = defaults.maxTokens
+        snapshot.topP = defaults.topP
+        snapshot.topK = defaults.topK
+        snapshot.frequencyPenalty = defaults.frequencyPenalty
+        snapshot.presencePenalty = defaults.presencePenalty
+        snapshot.paramEnabled = defaults.paramEnabled
+        snapshot.stream = defaults.stream
+        guard resetReasoning else { return }
+        snapshot.thinkingEnabled = defaults.thinkingEnabled
+        snapshot.thinkingBudgetTokens =
+            capabilities?.params.thinking?.budget?.min ?? defaults.thinkingBudgetTokens
+        snapshot.effort = capabilities?.params.effort?.defaultLevel ?? defaults.effort
+        snapshot.reasoningMode = capabilities?.params.reasoningMode?.defaultLevel ?? defaults.reasoningMode
+        snapshot.verbosity = capabilities?.params.verbosity?.defaultLevel ?? defaults.verbosity
+    }
 
     public func loadFromHistory(
         messages: [NormalizedMessage], systemPrompt: String, temperature: Double, maxTokens: Int, topP: Double,

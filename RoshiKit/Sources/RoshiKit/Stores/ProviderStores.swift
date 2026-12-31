@@ -9,6 +9,25 @@ private struct SavedSelection: Codable {
     var modelId: String?
 }
 
+/// Keeps custom-provider models that have an id, drops blanks and later
+/// duplicates, and fills a display name from the id when the user left it empty.
+public func sanitizedManualModels(_ models: [ProviderModel]) -> [ProviderModel] {
+    var seen = Set<String>()
+    var result: [ProviderModel] = []
+    for model in models {
+        let id = model.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, seen.insert(id).inserted else { continue }
+        var next = model
+        next.id = id
+        let displayName = model.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        next.displayName = displayName.isEmpty ? id : displayName
+        next.name = next.displayName
+        next.source = .manual
+        result.append(next)
+    }
+    return result
+}
+
 public func normalizeProviderModel(_ provider: ProviderConfig, _ model: ProviderModel) -> ProviderModel {
     var next = model
     next.source = model.source ?? (provider.isBuiltIn ? .modelsDev : .manual)

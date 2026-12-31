@@ -143,4 +143,79 @@ import Testing
         #expect(decoded.response == .empty)
         #expect(decoded.label == "Draft")
     }
+
+    @Test @MainActor func resetParametersRestoresSamplingAndModelDefaults() {
+        let store = ComposerStore()
+        store.snapshot.messages = [NormalizedMessage(role: .user, content: "keep")]
+        store.snapshot.systemPrompt = "system"
+        store.snapshot.temperature = 0.2
+        store.snapshot.paramEnabled.temperature = true
+        store.snapshot.stream = false
+        store.snapshot.thinkingEnabled = true
+        store.snapshot.effort = "low"
+        store.snapshot.customHeaders = [HeaderEntry(key: "X-Test", value: "1")]
+
+        store.resetParameters(capabilities: nil, resetReasoning: false)
+        #expect(store.snapshot.temperature == Defaults.temperature)
+        #expect(store.snapshot.paramEnabled.temperature == false)
+        #expect(store.snapshot.stream)
+        #expect(store.snapshot.thinkingEnabled)
+        #expect(store.snapshot.effort == "low")
+        #expect(store.snapshot.messages.first?.content == "keep")
+        #expect(store.snapshot.systemPrompt == "system")
+        #expect(store.snapshot.customHeaders.first?.key == "X-Test")
+
+        let openai = ProviderConfig(
+            id: "openai", name: "OpenAI", type: .openAICompatible, protocol: .openAIChatCompletions,
+            baseUrl: "https://api.openai.com/v1", auth: ProviderAuth(type: .bearer), apiKey: "",
+            endpoints: ProviderEndpoints(chat: "/chat/completions", responses: "/responses"))
+        let capabilities = resolveModelCapabilities(openai, modelId: "gpt-5")
+        store.resetParameters(capabilities: capabilities, resetReasoning: true)
+        #expect(store.snapshot.thinkingEnabled == Defaults.thinkingEnabled)
+        #expect(store.snapshot.effort == (capabilities.params.effort?.defaultLevel ?? Defaults.effort))
+        #expect(
+            store.snapshot.thinkingBudgetTokens
+                == (capabilities.params.thinking?.budget?.min ?? Defaults.thinkingBudgetTokens))
+    }
+
+    @Test @MainActor func composerContinuesTurnsAndAlternatesNewMessages() {
+        let store = ComposerStore()
+        store.snapshot.messages = [NormalizedMessage(role: .user, content: "hello")]
+        store.addAlternatingMessage()
+        #expect(store.messages.map(\.role) == [.user, .assistant])
+        store.addAlternatingMessage()
+        #expect(store.messages.map(\.role) == [.user, .assistant, .user])
+        store.appendAssistantTurn("reply")
+        #expect(store.messages.suffix(2).map(\.role) == [.assistant, .user])
+        #expect(store.messages[store.messages.count - 2].content == "reply")
+        #expect(store.messages.last?.content == "")
+    }
+
+    @Test func historyRestoreRecreatesAMissingModelAndWarns() {
+        L10n.language = .en
+        let request = NormalizedRequest(messages: [], model: "gone-model", stream: false)
+        let entry = HistoryEntry(
+            providerId: "openai", providerName: "OpenAI", modelId: "gone-model", request: request, rawRequest: [:])
+        var configured = provider()
+        configured.id = "openai"
+        configured.name = "OpenAI"
+        configured.models = [ProviderModel(id: "gpt-4o", name: "gpt-4o", displayName: "GPT-4o")]
+        let missingModel = resolveHistorySelection(entry, providers: [configured])
+        #expect(missingModel.modelMissing)
+        #expect(missingModel.restoredModel?.id == "gone-model")
+        #expect(missingModel.restoredModel?.source == .manual)
+        #expect(historyRestoreWarning(missingModel)?.key == "history.restoreModelMissing")
+
+        let present = HistoryEntry(
+            providerId: "openai", providerName: "OpenAI", modelId: "gpt-4o", request: request, rawRequest: [:])
+        let kept = resolveHistorySelection(present, providers: [configured])
+        #expect(kept.modelId == "gpt-4o")
+        #expect(kept.restoredModel == nil)
+        #expect(historyRestoreWarning(kept) == nil)
+
+        let missingProvider = resolveHistorySelection(entry, providers: [])
+        #expect(missingProvider.providerMissing)
+        #expect(missingProvider.providerId == nil)
+        #expect(historyRestoreWarning(missingProvider)?.key == "history.restoreProviderMissing")
+    }
 }

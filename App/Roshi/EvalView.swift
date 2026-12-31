@@ -153,10 +153,20 @@ struct EvalView: View {
     private func resultCard(_ runner: EvalRunner) -> some View {
         let result = model.evalResults[runner.id]
         return VStack(alignment: .leading, spacing: 4) {
-            Text(runner.label).font(.headline).lineLimit(2)
-            Text(result?.status.rawValue ?? "").font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text(runner.label).font(.headline).lineLimit(2)
+                if model.judgeResult?.winnerRunnerId == runner.id {
+                    Text(L10n.string("eval.judgeWinner")).font(.caption).foregroundStyle(.yellow)
+                }
+            }
+            Text(statusLabel(result?.status)).font(.caption).foregroundStyle(.secondary)
+            if result?.status == .partial, let warning = result?.warning ?? result?.error {
+                Text(warning).font(.caption).foregroundStyle(.orange)
+            }
             Text(result?.content ?? "").lineLimit(8).textSelection(.enabled)
-            if let error = result?.error { Text(error).font(.caption).foregroundStyle(.red) }
+            if let error = result?.error, result?.status != .partial {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
             HStack {
                 ForEach(1...5, id: \.self) { rating in
                     Button("\(rating)") {
@@ -184,6 +194,13 @@ struct EvalView: View {
                 )
                 .toggleStyle(.checkbox)
                 Spacer(minLength: 0)
+                let words = L10n.countWords(result?.content ?? "", language: model.language.language)
+                Text(
+                    L10n.string(
+                        words == 1 ? "eval.wordCountSingular" : "eval.wordCount", ["count": String(words)])
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
             if let metrics = result?.metrics {
                 Text(
@@ -238,6 +255,18 @@ struct EvalView: View {
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+    }
+
+    private func statusLabel(_ status: EvalRunStatus?) -> String {
+        switch status {
+        case .success: L10n.string("eval.statusSuccess")
+        case .streaming: L10n.string("eval.statusStreaming")
+        case .pending: L10n.string("eval.statusPending")
+        case .cancelled: L10n.string("eval.statusCancelled")
+        case .partial: L10n.string("eval.statusPartial")
+        case .error: L10n.string("eval.statusError")
+        case nil: ""
         }
     }
 
